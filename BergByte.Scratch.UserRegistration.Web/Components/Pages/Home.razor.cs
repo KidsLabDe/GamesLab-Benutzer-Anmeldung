@@ -6,6 +6,10 @@ namespace BergByte.Scratch.UserRegistration.Web.Components.Pages;
 
 public partial class Home
 {
+    private string userName = "";
+    private string? _message;
+    private bool _isSuccess;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await base.OnAfterRenderAsync(firstRender);
@@ -15,8 +19,6 @@ public partial class Home
 
         await JSRuntime.InvokeVoidAsync("startMatrixAnimation");
     }
-
-    private string userName = "";
 
     private async Task OnSubmitAsync()
     {
@@ -39,10 +41,24 @@ public partial class Home
             var nameplateBytes = LabelRenderer.CreateNameplate(userName);
             await File.WriteAllBytesAsync("/tmp/nameplate.png", nameplateBytes);
             Process.Start("lp", $"-d {printer} /tmp/nameplate.png");
+
+            _message = $"IDENTITY VERIFIED: {userName}";
+            _isSuccess = true;
         }
         catch (Exception e)
         {
             Console.WriteLine(e);
+            _message = "SYSTEM FAILURE";
+            _isSuccess = false;
         }
+
+        StateHasChanged();
+        await Task.Delay(10000);
+            
+        _message = null;
+        if (_isSuccess) userName = ""; 
+        StateHasChanged();
+
+        await JSRuntime.InvokeVoidAsync("startMatrixAnimation");
     }
 }

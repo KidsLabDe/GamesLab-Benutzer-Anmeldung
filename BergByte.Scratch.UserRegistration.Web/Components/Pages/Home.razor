@@ -7,15 +7,24 @@
     <canvas id="matrixCanvas"></canvas>
     
     <div class="content-overlay">
-        <div class="login-box">
-            <h1 class="glitch" data-text="SYSTEM ACCESS">SYSTEM ACCESS</h1>
-            <div class="input-group">
-                <InputText placeholder="Benutzername" @bind-Value="userName" class="matrix-input"/>
+        @if (!string.IsNullOrEmpty(_message))
+        {
+            <div class="login-box @(_isSuccess ? "" : "error")">
+                <h1 class="glitch" data-text="@_message">@_message</h1>
             </div>
-            <button class="matrix-button" @onclick="OnSubmitAsync">
-                Registrieren
-            </button>
-        </div>
+        }
+        else
+        {
+            <div class="login-box">
+                <h1 class="glitch" data-text="SYSTEM ACCESS">SYSTEM ACCESS</h1>
+                <div class="input-group">
+                    <InputText placeholder="Benutzername" @bind-Value="userName" class="matrix-input"/>
+                </div>
+                <button class="matrix-button" @onclick="OnSubmitAsync">
+                    Anmelden
+                </button>
+            </div>
+        }
     </div>
 </div>
 
@@ -69,7 +78,17 @@
         backdrop-filter: blur(2px);
     }
 
-    /* Typography & Glitch Effect */
+    .login-box.error {
+        border-color: #F00;
+        box-shadow: 0 0 20px #F00, inset 0 0 20px rgba(255, 0, 0, 0.2);
+        color: #F00;
+    }
+
+    .login-box.error h1 {
+        text-shadow: 2px 2px 0px #330000;
+    }
+
+    /* Typography &amp; Glitch Effect */
     h1 {
         font-size: 2rem;
         margin-bottom: 2rem;
@@ -127,13 +146,25 @@
 </style>
 
 <script>
+    window.matrixInterval = null;
+    window.matrixResizeListener = null;
+
     window.startMatrixAnimation = () => {
         const canvas = document.getElementById('matrixCanvas');
+        if (!canvas) return;
+        
         const ctx = canvas.getContext('2d');
+
+        // Clear previous interval to prevent speed up
+        if (window.matrixInterval) clearInterval(window.matrixInterval);
 
         // Making the canvas full screen
         canvas.height = window.innerHeight;
         canvas.width = window.innerWidth;
+
+        // Clear canvas for restart effect
+        ctx.fillStyle = "black";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
 
         // Chinese characters - taken from the unicode charset
         const matrix = "ABCDEFGHIJKLMNOPQRSTUVWXYZ123456789\u0040#$%^&*()*&^%";
@@ -177,12 +208,15 @@
             }
         }
 
-        setInterval(draw, 35);
+        window.matrixInterval = setInterval(draw, 35);
         
-        // Handle resize
-        window.addEventListener('resize', () => {
-             canvas.height = window.innerHeight;
-             canvas.width = window.innerWidth;
-        });
+        // Handle resize (ensure only one listener)
+        if (!window.matrixResizeListener) {
+            window.matrixResizeListener = () => {
+                 canvas.height = window.innerHeight;
+                 canvas.width = window.innerWidth;
+            };
+            window.addEventListener('resize', window.matrixResizeListener);
+        }
     };
 </script>
