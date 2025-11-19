@@ -14,17 +14,16 @@ public static class LabelRenderer
         => (int)MathF.Round(mm * Dpi / MmPerInch);
 
     public static byte[] CreateLabel(
-        string userName,
         IReadOnlyList<string> emojis,
         string className)
     {
         // physical size → pixels
-        int width = MmToPx(62f); // printable width (change to 67 if you like)
-        int height = MmToPx(35f);
+        var width = MmToPx(62f); // printable width (change to 67 if you like)
+        var height = MmToPx(35f);
 
         // basic layout
-        int margin = MmToPx(2f); // 2 mm outer margin
-        float strokeWidth = 2f;
+        var margin = MmToPx(2f); // 2 mm outer margin
+        var strokeWidth = 2f;
 
         using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Gray8, SKAlphaType.Opaque));
         var canvas = surface.Canvas;
@@ -54,56 +53,48 @@ public static class LabelRenderer
         using var emojiTypeface = SKTypeface.FromFamilyName("Noto Color Emoji");
         using var defaultTypeface = SKTypeface.Default;
 
-        // three rows
-        int rowCount = 3;
-        float rowHeight = (height - 2 * margin) / (float)rowCount;
         float contentLeft = margin;
         float contentRight = width - margin;
+        float contentTop = margin;
+        float fullHeight = height - 2 * margin;
 
-        // choose a text size that fits nicely into a row
-        textPaint.TextSize = rowHeight * 0.35f;
+        // --- Row 1: Class Name (1/3 height) ---
+        float row1Height = fullHeight / 3f;
+        var row1Rect = new SKRect(contentLeft, contentTop, contentRight, contentTop + row1Height);
+        canvas.DrawRect(row1Rect, borderPaint);
 
-        // build strings
-        string userText = $"User: {userName}";
-        string emojiText = string.Join(" -> ", emojis); // e.g. 😊 -> 🥰 -> 😎 ...
-        string classText = $"Class: {className}";
+        textPaint.Typeface = defaultTypeface;
+        textPaint.TextSize = row1Height * 0.4f;
 
-        string[] lines = { userText, emojiText, classText };
+        DrawTextCentered(canvas, textPaint, $"Klasse: {className}", row1Rect);
 
-        for (int i = 0; i < rowCount; i++)
-        {
-            float top = margin + i * rowHeight;
-            float bottom = top + rowHeight;
+        // --- Row 2: Emojis (2/3 height) ---
+        float row2Height = fullHeight * 2f / 3f;
+        var row2Rect = new SKRect(contentLeft, contentTop + row1Height, contentRight,
+            contentTop + row1Height + row2Height);
+        canvas.DrawRect(row2Rect, borderPaint);
 
-            // Switch to emoji font for the second line (index 1), fallback to default otherwise
-            textPaint.Typeface = (i == 1 && emojiTypeface != null) ? emojiTypeface : defaultTypeface;
+        textPaint.Typeface = emojiTypeface ?? defaultTypeface;
+        textPaint.TextSize = row2Height * 0.35f;
 
-            // rectangle for this row
-            var rect = new SKRect(contentLeft, top, contentRight, bottom);
-            canvas.DrawRect(rect, borderPaint);
-
-            // measure text
-            string text = lines[i];
-            if (string.IsNullOrEmpty(text))
-                continue;
-
-            textPaint.MeasureText(text, ref rect); // rect now has text bounds (width/height)
-
-            // We actually only need width and height
-            float textWidth = textPaint.MeasureText(text);
-            var fontMetrics = textPaint.FontMetrics;
-            float textHeight = fontMetrics.Descent - fontMetrics.Ascent;
-
-            // center text in the row rectangle
-            float x = contentLeft + (contentRight - contentLeft - textWidth) / 2f;
-            float y = top + (rowHeight + textHeight) / 2f - fontMetrics.Descent;
-
-            canvas.DrawText(text, x, y, textPaint);
-        }
+        var emojiText = string.Join("", emojis);
+        DrawTextCentered(canvas, textPaint, emojiText, row2Rect);
 
         // encode to PNG
         using var image = surface.Snapshot();
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);
         return data.ToArray();
+    }
+
+    private static void DrawTextCentered(SKCanvas canvas, SKPaint paint, string text, SKRect containerRect)
+    {
+        var textWidth = paint.MeasureText(text);
+        var fontMetrics = paint.FontMetrics;
+        var textHeight = fontMetrics.Descent - fontMetrics.Ascent;
+
+        var x = containerRect.Left + (containerRect.Width - textWidth) / 2f;
+        var y = containerRect.Top + (containerRect.Height + textHeight) / 2f - fontMetrics.Descent;
+
+        canvas.DrawText(text, x, y, paint);
     }
 }

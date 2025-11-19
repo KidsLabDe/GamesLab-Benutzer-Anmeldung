@@ -4,12 +4,10 @@ const string printer = "Brother_QL-560"; // your CUPS queue name
 
 try
 {
-    var userName = "Dänschi";
     var emojis = new List<string> { "😊", "😁", "😍", "🥰", "🤩" };
     var className = "Mario";
 
-    byte[] pngBytes = LabelRenderer.CreateLabel(
-        userName: userName,
+    var pngBytes = LabelRenderer.CreateLabel(
         emojis: emojis,
         className: className);
 
