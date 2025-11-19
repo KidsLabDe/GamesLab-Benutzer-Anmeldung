@@ -1,7 +1,7 @@
 using SkiaSharp;
 using Svg.Skia;
 
-namespace BergByte.Scratch.UserRegistration.Core;
+namespace BergByte.Scratch.UserRegistration.Core.Helpers;
 
 public static class LabelRenderer
 {

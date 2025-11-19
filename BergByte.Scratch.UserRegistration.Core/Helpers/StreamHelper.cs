@@ -1,4 +1,4 @@
-namespace BergByte.Scratch.UserRegistration.Core;
+namespace BergByte.Scratch.UserRegistration.Core.Helpers;
 
 public static class StreamHelper
 {
