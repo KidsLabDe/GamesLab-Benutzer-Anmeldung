@@ -1,0 +1,188 @@
+﻿@page "/"
+@inject IJSRuntime JSRuntime
+
+<PageTitle>Matrix Registration</PageTitle>
+
+<div class="matrix-container">
+    <canvas id="matrixCanvas"></canvas>
+    
+    <div class="content-overlay">
+        <div class="login-box">
+            <h1 class="glitch" data-text="SYSTEM ACCESS">SYSTEM ACCESS</h1>
+            <div class="input-group">
+                <InputText placeholder="Benutzername" @bind-Value="userName" class="matrix-input"/>
+            </div>
+            <button class="matrix-button" @onclick="OnSubmitAsync">
+                Registrieren
+            </button>
+        </div>
+    </div>
+</div>
+
+<style>
+    /* Core Layout */
+    html, body {
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background-color: black;
+    }
+
+    .matrix-container {
+        position: relative;
+        width: 100vw;
+        height: 100vh;
+        background: black;
+        color: #0F0;
+        font-family: 'Courier New', Courier, monospace;
+    }
+
+    canvas {
+        display: block;
+        position: absolute;
+        top: 0;
+        left: 0;
+        z-index: 1;
+    }
+
+    /* Overlay for content */
+    .content-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 2;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        background: radial-gradient(circle, rgba(0,0,0,0.1) 0%, rgba(0,0,0,0.8) 100%);
+    }
+
+    .login-box {
+        background: rgba(0, 20, 0, 0.85);
+        padding: 3rem;
+        border: 1px solid #0F0;
+        box-shadow: 0 0 20px #0F0, inset 0 0 20px rgba(0, 255, 0, 0.2);
+        text-align: center;
+        width: 350px;
+        backdrop-filter: blur(2px);
+    }
+
+    /* Typography & Glitch Effect */
+    h1 {
+        font-size: 2rem;
+        margin-bottom: 2rem;
+        text-transform: uppercase;
+        letter-spacing: 3px;
+        text-shadow: 2px 2px 0px #003300;
+    }
+
+    /* Input Styling */
+    .input-group {
+        margin-bottom: 1.5rem;
+    }
+
+    .matrix-input {
+        width: 100%;
+        padding: 10px;
+        background: transparent;
+        border: none;
+        border-bottom: 2px solid #0F0;
+        color: #0F0;
+        font-family: 'Courier New', monospace;
+        font-size: 1.1rem;
+        outline: none;
+        transition: box-shadow 0.3s;
+    }
+
+    .matrix-input::placeholder {
+        color: rgba(0, 255, 0, 0.5);
+    }
+
+    .matrix-input:focus {
+        box-shadow: 0 10px 10px -10px rgba(0, 255, 0, 0.5);
+    }
+
+    /* Button Styling */
+    .matrix-button {
+        width: 100%;
+        padding: 12px;
+        background: transparent;
+        border: 1px solid #0F0;
+        color: #0F0;
+        font-family: 'Courier New', monospace;
+        font-size: 1rem;
+        text-transform: uppercase;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        font-weight: bold;
+    }
+
+    .matrix-button:hover {
+        background: #0F0;
+        color: black;
+        box-shadow: 0 0 15px #0F0;
+    }
+</style>
+
+<script>
+    window.startMatrixAnimation = () => {
+        const canvas = document.getElementById('matrixCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Making the canvas full screen
+        canvas.height = window.innerHeight;
+        canvas.width = window.innerWidth;
+
+        // Chinese characters - taken from the unicode charset
+        const matrix = "ABCDEFGHIJKLMNOPQRSTUVWXYZ123456789\u0040#$%^&*()*&^%";
+        // Converting the string into an array of single characters
+        const chars = matrix.split("");
+
+        const fontSize = 14;
+        const columns = canvas.width / fontSize; // number of columns for the rain
+        // an array of drops - one per column
+        const drops = [];
+
+        // x below is the x coordinate
+        // 1 = y co-ordinate of the drop(same for every drop initially)
+        for (let x = 0; x < columns; x++)
+            drops[x] = 1;
+
+        // drawing the characters
+        function draw() {
+            // Black BG for the canvas
+            // translucent BG to show trail
+            ctx.fillStyle = "rgba(0, 0, 0, 0.04)";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = "#0F0"; // green text
+            ctx.font = fontSize + "px arial";
+            
+            // loop over drops
+            for (let i = 0; i < drops.length; i++) {
+                // a random chinese character to print
+                const text = chars[Math.floor(Math.random() * chars.length)];
+                // x = i*font_size, y = value of drops[i]*font_size
+                ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+
+                // sending the drop back to the top randomly after it has crossed the screen
+                // adding a randomness to the reset to make the drops scattered on the Y axis
+                if (drops[i] * fontSize > canvas.height && Math.random() > 0.975)
+                    drops[i] = 0;
+
+                // incrementing Y coordinate
+                drops[i]++;
+            }
+        }
+
+        setInterval(draw, 35);
+        
+        // Handle resize
+        window.addEventListener('resize', () => {
+             canvas.height = window.innerHeight;
+             canvas.width = window.innerWidth;
+        });
+    };
+</script>

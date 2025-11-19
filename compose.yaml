@@ -1,0 +1,7 @@
+﻿services:
+  bergbyte.scratch.userregistration.web:
+    image: bergbyte.scratch.userregistration.web
+    build:
+      context: .
+      dockerfile: BergByte.Scratch.UserRegistration.Web/Dockerfile
+
