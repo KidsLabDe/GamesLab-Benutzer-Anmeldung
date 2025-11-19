@@ -1,3 +1,4 @@
+using BergByte.Scratch.UserRegistration.Core.Services.PrintServer;
 using Microsoft.Extensions.Logging;
 using SkiaSharp;
 
@@ -184,7 +185,7 @@ public class BrotherRasterService
     {
         try
         {
-
+            BrotherPrintServer.PrintImage(imagePath);
         }
         catch (Exception ex)
         {

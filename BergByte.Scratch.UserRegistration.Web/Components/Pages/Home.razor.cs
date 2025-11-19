@@ -1,5 +1,6 @@
-using System.Diagnostics;
-using BergByte.Scratch.UserRegistration.Core;
+using BergByte.Scratch.UserRegistration.Core.Helpers;
+using BergByte.Scratch.UserRegistration.Core.Services;
+using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 
 namespace BergByte.Scratch.UserRegistration.Web.Components.Pages;
@@ -9,6 +10,11 @@ public partial class Home
     private string userName = "";
     private string? _message;
     private bool _isSuccess;
+
+    [Inject] private PrintService PrintService { get; set; } = null!;
+    [Inject] private ILogger<Home> Logger { get; set; } = null!;
+    [Inject] private BrotherRasterService RasterService { get; set; } = null!; // Inject new service
+
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -34,29 +40,39 @@ public partial class Home
                 className: className);
 
             // save to file (later send to printer with `lp`)
-            await File.WriteAllBytesAsync("/tmp/label.png", pngBytes);
-            Process.Start("lp", $"-d {printer} /tmp/label.png");
-
+            var guid = Guid.NewGuid();
+            var fileName = $"/tmp/label_{guid}.png";
+            await File.WriteAllBytesAsync(fileName, pngBytes);
+            
+            await RasterService.PrintImageDirectAsync(fileName);
+            //await PrintService.Print(fileName);
+            //Process.Start("lp", $"-d {printer} /tmp/label.png");
+            File.Delete(fileName);
+            return;
             // Create Nameplate
             var nameplateBytes = LabelRenderer.CreateNameplate(userName);
-            await File.WriteAllBytesAsync("/tmp/nameplate.png", nameplateBytes);
-            Process.Start("lp", $"-d {printer} /tmp/nameplate.png");
+            guid = Guid.NewGuid();
+            fileName = $"/tmp/nameplate_{guid}.png";
+            await File.WriteAllBytesAsync(fileName, nameplateBytes);
+            await PrintService.Print(fileName);
+            //Process.Start("lp", $"-d {printer} /tmp/nameplate.png");
+            File.Delete(fileName);
 
             _message = $"IDENTITY VERIFIED: {userName}";
             _isSuccess = true;
         }
         catch (Exception e)
         {
-            Console.WriteLine(e);
+            Logger.LogError(e, "Error printing label");
             _message = "SYSTEM FAILURE";
             _isSuccess = false;
         }
 
         StateHasChanged();
         await Task.Delay(10000);
-            
+
         _message = null;
-        if (_isSuccess) userName = ""; 
+        if (_isSuccess) userName = "";
         StateHasChanged();
 
         await JSRuntime.InvokeVoidAsync("startMatrixAnimation");
