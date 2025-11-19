@@ -1,3 +1,5 @@
+using Svg.Skia;
+
 namespace BergByte.Scratch.UserRegistration.Playground;
 
 using System;
@@ -96,5 +98,107 @@ public static class LabelRenderer
         var y = containerRect.Top + (containerRect.Height + textHeight) / 2f - fontMetrics.Descent;
 
         canvas.DrawText(text, x, y, paint);
+    }
+
+    public static byte[] CreateNameplate(string name)
+    {
+        var width = MmToPx(62f);
+        var height = MmToPx(35f);
+        var margin = MmToPx(3f);
+
+        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Gray8, SKAlphaType.Opaque));
+        var canvas = surface.Canvas;
+        canvas.Clear(SKColors.White);
+
+        // Decoration: Rounded Double Border
+        using var paint = new SKPaint
+        {
+            Color = SKColors.Black,
+            IsAntialias = true,
+            Style = SKPaintStyle.Stroke,
+            StrokeWidth = 4f
+        };
+
+        var rect = new SKRect(margin, margin, width - margin, height - margin);
+        canvas.DrawRoundRect(rect, 15, 15, paint);
+
+        paint.StrokeWidth = 1f;
+        var innerRect = rect;
+        innerRect.Inflate(-5, -5);
+        canvas.DrawRoundRect(innerRect, 10, 10, paint);
+
+        // Draw Name (Centered)
+        paint.Style = SKPaintStyle.Fill;
+        paint.TextAlign = SKTextAlign.Center;
+        paint.TextSize = height * 0.3f;
+        paint.Typeface = SKTypeface.Default;
+
+        var maxTextWidth = innerRect.Width * 0.9f; // Keep some padding
+        var textWidth = paint.MeasureText(name);
+
+        if (textWidth > maxTextWidth)
+        {
+            // Text is too wide, split into two lines
+            var parts = name.Split(' ');
+            string line1 = "", line2 = "";
+
+            // Simple heuristic: split roughly in half by word count
+            int mid = (parts.Length + 1) / 2;
+            line1 = string.Join(" ", parts[..mid]);
+            line2 = string.Join(" ", parts[mid..]);
+
+            // Reduce text size slightly for two lines
+            paint.TextSize = height * 0.22f;
+            var fontMetrics2 = paint.FontMetrics;
+            var lineHeight = fontMetrics2.Descent - fontMetrics2.Ascent;
+
+            // Draw first line
+            var y1 = height / 2f - lineHeight * 0.6f;
+            canvas.DrawText(line1, width / 2f, y1, paint);
+
+            // Draw second line
+            var y2 = height / 2f + lineHeight * 0.6f;
+            canvas.DrawText(line2, width / 2f, y2, paint);
+        }
+        else
+        {
+            // Center text optically (single line)
+            var fontMetrics = paint.FontMetrics;
+            var textY = height / 2f - (fontMetrics.Ascent + fontMetrics.Descent) / 2f;
+            canvas.DrawText(name, width / 2f, textY, paint);
+        }
+
+        // Draw Logo (Bottom Right)
+        if (File.Exists("kidslab.svg"))
+        {
+            try
+            {
+                using var svg = new SKSvg();
+                svg.Load("kidslab.svg");
+                if (svg.Picture != null)
+                {
+                    var logoHeight = height * 0.25f;
+                    var scale = logoHeight / svg.Picture.CullRect.Height;
+
+                    var matrix = SKMatrix.CreateScale(scale, scale);
+
+                    // Position: Bottom Right with some padding relative to border
+                    var transX = width - margin - (svg.Picture.CullRect.Width * scale) - 15;
+                    var transY = height - margin - logoHeight - 10;
+
+                    matrix = matrix.PostConcat(SKMatrix.CreateTranslation(transX, transY));
+
+                    canvas.DrawPicture(svg.Picture, matrix);
+                }
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine($"Failed to load logo: {e.Message}");
+            }
+        }
+
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
     }
 }
