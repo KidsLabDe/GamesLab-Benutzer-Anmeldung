@@ -143,8 +143,8 @@ public class BrotherRasterService
 
             for (int x = 0; x < PrinterWidthDots; x++)
             {
-                // Get pixel color
-                var color = resizedBitmap.GetPixel(x, y);
+                // Get pixel color (Mirror horizontally)
+                var color = resizedBitmap.GetPixel(PrinterWidthDots - 1 - x, y);
 
                 // Determine if pixel is "Black" (Printed) or "White" (Empty).
                 // Simple thresholding: if brightness < 128, it's black.

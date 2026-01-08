@@ -89,6 +89,7 @@ public class UserProfileClient : IUserProfileClient
     private static UserProfile CreateFallbackProfile(string userName)
     {
         var demoEmojis = new List<string> { "🤖", "🚀", "✨", "🔒", "🛰️" };
+        
         return new UserProfile(ClassName: "404", Emojis: demoEmojis);
     }
 

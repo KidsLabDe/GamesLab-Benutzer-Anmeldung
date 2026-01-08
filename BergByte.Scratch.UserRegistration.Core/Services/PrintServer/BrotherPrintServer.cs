@@ -23,7 +23,8 @@ public class BrotherPrintServer
     private const int INDIVIDUAL = -1;
 
     // 0 = fast / lower quality; 1 = high quality / slower
-    private const bool QUALITY = true;
+    // NOTE: On QL-570, bit 6 is Mirror Printing. We handle mirroring in code now.
+    private const bool QUALITY = false;
 
     // Cut every n label(s)
     private const byte CUTTING_EVERY = 0x01;
@@ -225,25 +226,23 @@ public class BrotherPrintServer
             int width = bmp.Width;
             int height = bmp.Height;
 
-            // Rotate 90° like the original C version:
-            // ret->w = height; ret->h = width
-            int wOut = height;
-            int hOut = width;
+            // NO rotation, Horizontal Mirroring:
+            int wOut = width;
+            int hOut = height;
 
             int lineBytes = (wOut + 7) / 8;
             byte[] bitmap = new byte[hOut * lineBytes];
 
             // Equivalent of heat_on(x, y)
-            void HeatOn(int x, int y)
+            void HeatOn(int row, int col)
             {
-                // x: row index in output (0..hOut-1)
-                // y: bit index in that row (0..wOut-1)
-                int byteIndex = x * lineBytes + y / 8;
-                int bit = 7 - (y % 8);
+                // row: row index in output (0..hOut-1)
+                // col: bit index in that row (0..wOut-1)
+                int byteIndex = row * lineBytes + col / 8;
+                int bit = 7 - (col % 8);
                 bitmap[byteIndex] |= (byte)(1 << bit);
             }
 
-            // Original (x,y) -> Output (row, col) = (x, (wOut - 1 - y))
             for (int y = 0; y < height; y++)
             {
                 for (int x = 0; x < width; x++)
@@ -257,8 +256,8 @@ public class BrotherPrintServer
 
                     if (isBlack)
                     {
-                        int outRow = x; // 0..width-1
-                        int outCol = height - 1 - y; // rotate
+                        int outRow = y; 
+                        int outCol = width - 1 - x; // mirror horizontally
                         HeatOn(outRow, outCol);
                     }
                 }

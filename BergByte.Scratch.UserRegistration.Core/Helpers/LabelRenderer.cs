@@ -16,7 +16,8 @@ public static class LabelRenderer
         string className)
     {
         // physical size → pixels
-        var width = MmToPx(62f); // printable width (change to 67 if you like)
+        // 61mm at 300 DPI = 720 dots (full width for Brother QL-570)
+        var width = MmToPx(61f); 
         var height = MmToPx(35f);
 
         // basic layout
@@ -98,7 +99,8 @@ public static class LabelRenderer
 
     public static byte[] CreateNameplate(string name)
     {
-        var width = MmToPx(62f);
+        // 61mm at 300 DPI = 720 dots (full width for Brother QL-570)
+        var width = MmToPx(61f);
         var height = MmToPx(35f);
         var margin = MmToPx(3f);
 
