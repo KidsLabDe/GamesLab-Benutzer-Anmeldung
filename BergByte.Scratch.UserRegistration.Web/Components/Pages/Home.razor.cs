@@ -10,6 +10,13 @@ public partial class Home
     private string userName = "";
     private string? _message;
     private bool _isSuccess;
+    private readonly string[] _keyboardRow1 = ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"];
+    private readonly string[] _keyboardRow2 = ["A", "S", "D", "F", "G", "H", "J", "K", "L"];
+    private readonly string[] _keyboardRow3 = ["Z", "X", "C", "V", "B", "N", "M", "-", "'"];
+    private readonly TimeSpan _inputDebounceWindow = TimeSpan.FromMilliseconds(150);
+    private bool _isCapsLockActive;
+    private bool _isShiftActive;
+    private DateTime _lastInputAt = DateTime.MinValue;
 
     [Inject] private ILogger<Home> Logger { get; set; } = null!;
     [Inject] private BrotherRasterService RasterService { get; set; } = null!;
@@ -31,7 +38,7 @@ public partial class Home
     {
         if (string.IsNullOrWhiteSpace(userName))
         {
-            _message = "BENUTZERNAME FEHLT";
+            _message = "VORNAME FEHLT";
             _isSuccess = false;
             StateHasChanged();
             return;
@@ -95,6 +102,71 @@ public partial class Home
         StateHasChanged();
 
         await JSRuntime.InvokeVoidAsync("startMatrixAnimation");
+    }
+
+    private string GetDisplayKey(string key) => TransformKey(key);
+
+    private void AppendText(string value)
+    {
+        if (ShouldThrottleInput())
+            return;
+
+        userName += TransformKey(value);
+
+        if (_isShiftActive)
+            _isShiftActive = false;
+    }
+
+    private void Backspace()
+    {
+        if (ShouldThrottleInput())
+            return;
+
+        if (string.IsNullOrEmpty(userName))
+            return;
+
+        userName = userName[..^1];
+    }
+
+    private void ClearInput()
+    {
+        userName = "";
+        _lastInputAt = DateTime.MinValue;
+    }
+
+    private void ToggleShift()
+    {
+        _isShiftActive = !_isShiftActive;
+    }
+
+    private void ToggleCapsLock()
+    {
+        _isCapsLockActive = !_isCapsLockActive;
+    }
+
+    private string TransformKey(string key)
+    {
+        if (string.IsNullOrEmpty(key))
+            return key;
+
+        if (char.IsLetter(key[0]))
+        {
+            var useUpperCase = _isCapsLockActive ^ _isShiftActive;
+            return useUpperCase ? key.ToUpperInvariant() : key.ToLowerInvariant();
+        }
+
+        return key;
+    }
+
+    private bool ShouldThrottleInput()
+    {
+        var now = DateTime.UtcNow;
+
+        if (now - _lastInputAt < _inputDebounceWindow)
+            return true;
+
+        _lastInputAt = now;
+        return false;
     }
 
     private async Task PrintLabelAsync(byte[] pngBytes)

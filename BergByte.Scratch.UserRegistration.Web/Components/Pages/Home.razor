@@ -18,7 +18,34 @@
             <div class="login-box">
                 <h1 class="glitch" data-text="SYSTEM ACCESS">SYSTEM ACCESS</h1>
                 <div class="input-group">
-                    <InputText placeholder="Benutzername" @bind-Value="userName" class="matrix-input"/>
+                    <InputText placeholder="Vorname" @bind-Value="userName" class="matrix-input"/>
+                </div>
+                <div class="on-screen-keyboard">
+                    <div class="key-row">
+                        @foreach (var key in _keyboardRow1)
+                        {
+                            <button type="button" class="key-button" @onclick="() => AppendText(key)">@GetDisplayKey(key)</button>
+                        }
+                    </div>
+                    <div class="key-row">
+                        <button type="button" class="key-button wide-key toggle-key @(_isCapsLockActive ? "active" : string.Empty)" @onclick="ToggleCapsLock">Caps</button>
+                        @foreach (var key in _keyboardRow2)
+                        {
+                            <button type="button" class="key-button" @onclick="() => AppendText(key)">@GetDisplayKey(key)</button>
+                        }
+                    </div>
+                    <div class="key-row">
+                        <button type="button" class="key-button wide-key toggle-key @(_isShiftActive ? "active" : string.Empty)" @onclick="ToggleShift">Shift</button>
+                        @foreach (var key in _keyboardRow3)
+                        {
+                            <button type="button" class="key-button" @onclick="() => AppendText(key)">@GetDisplayKey(key)</button>
+                        }
+                    </div>
+                    <div class="key-row utility-row">
+                        <button type="button" class="key-button wide-key" @onclick="ClearInput">Clear</button>
+                        <button type="button" class="key-button space-key" @onclick="@(() => AppendText(" "))">Space</button>
+                        <button type="button" class="key-button wide-key" @onclick="Backspace">⌫</button>
+                    </div>
                 </div>
                 <button class="matrix-button" @onclick="OnSubmitAsync">
                     Anmelden
@@ -142,6 +169,82 @@
         background: #0F0;
         color: black;
         box-shadow: 0 0 15px #0F0;
+    }
+
+    /* On-Screen Keyboard */
+    .on-screen-keyboard {
+        display: none;
+        margin-top: 1.25rem;
+        gap: 0.5rem;
+    }
+
+    .key-row {
+        display: flex;
+        justify-content: center;
+        gap: 0.4rem;
+        flex-wrap: nowrap;
+    }
+
+    .key-row.utility-row {
+        flex-wrap: wrap;
+    }
+
+    .key-button {
+        padding: 0.75rem 0.5rem;
+        min-width: 2.5rem;
+        background: rgba(0, 20, 0, 0.6);
+        border: 1px solid #0F0;
+        color: #0F0;
+        font-family: 'Courier New', monospace;
+        font-size: 0.95rem;
+        font-weight: bold;
+        box-shadow: inset 0 0 10px rgba(0, 255, 0, 0.2), 0 0 10px rgba(0, 255, 0, 0.2);
+        cursor: pointer;
+        transition: all 0.15s ease;
+        user-select: none;
+    }
+
+    .key-button:hover {
+        background: rgba(0, 60, 0, 0.8);
+        box-shadow: inset 0 0 12px rgba(0, 255, 0, 0.35), 0 0 12px rgba(0, 255, 0, 0.35);
+    }
+
+    .key-button:active {
+        background: #0F0;
+        color: black;
+        box-shadow: 0 0 15px #0F0;
+    }
+
+    .key-button.toggle-key.active {
+        background: #0F0;
+        color: black;
+        box-shadow: 0 0 18px #0F0;
+    }
+
+    .key-button.wide-key {
+        min-width: 4rem;
+    }
+
+    .key-button.space-key {
+        flex: 1;
+        min-width: 7rem;
+    }
+
+    @@media (pointer: coarse) {
+        .login-box {
+            width: 90vw;
+            max-width: 520px;
+        }
+
+        .matrix-input {
+            padding: 14px 12px;
+            font-size: 1.25rem;
+        }
+
+        .on-screen-keyboard {
+            display: flex;
+            flex-direction: column;
+        }
     }
 </style>
 
