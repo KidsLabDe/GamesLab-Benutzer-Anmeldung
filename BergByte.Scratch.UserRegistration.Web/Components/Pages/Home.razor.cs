@@ -11,9 +11,10 @@ public partial class Home
     private string? _message;
     private bool _isSuccess;
 
-    [Inject] private PrintService PrintService { get; set; } = null!;
     [Inject] private ILogger<Home> Logger { get; set; } = null!;
-    [Inject] private BrotherRasterService RasterService { get; set; } = null!; // Inject new service
+    [Inject] private BrotherRasterService RasterService { get; set; } = null!;
+    [Inject] private PrintService PrintService { get; set; } = null!;
+    [Inject] private PrintQueueService PrintQueue { get; set; } = null!;
 
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -28,38 +29,56 @@ public partial class Home
 
     private async Task OnSubmitAsync()
     {
-        const string printer = "Brother_QL-560"; // your CUPS queue name
+        if (string.IsNullOrWhiteSpace(userName))
+        {
+            _message = "BENUTZERNAME FEHLT";
+            _isSuccess = false;
+            StateHasChanged();
+            return;
+        }
 
         try
         {
             var emojis = new List<string> { "😊", "😁", "😍", "🥰", "🤩" };
             var className = "Mario";
 
-            var pngBytes = LabelRenderer.CreateLabel(
-                emojis: emojis,
-                className: className);
+            var pngBytes = LabelRenderer.CreateLabel(emojis: emojis, className: className);
 
-            // save to file (later send to printer with `lp`)
-            var guid = Guid.NewGuid();
-            var fileName = $"/tmp/label_{guid}.png";
-            await File.WriteAllBytesAsync(fileName, pngBytes);
-            
-            await RasterService.PrintImageDirectAsync(fileName);
-            //await PrintService.Print(fileName);
-            //Process.Start("lp", $"-d {printer} /tmp/label.png");
-            File.Delete(fileName);
-            return;
-            // Create Nameplate
-            var nameplateBytes = LabelRenderer.CreateNameplate(userName);
-            guid = Guid.NewGuid();
-            fileName = $"/tmp/nameplate_{guid}.png";
-            await File.WriteAllBytesAsync(fileName, nameplateBytes);
-            await PrintService.Print(fileName);
-            //Process.Start("lp", $"-d {printer} /tmp/nameplate.png");
-            File.Delete(fileName);
+            var queueProgress = new Progress<QueueUpdate>(update =>
+            {
+                _ = InvokeAsync(() =>
+                {
+                    switch (update.Status)
+                    {
+                        case QueueStatus.Waiting:
+                            _message = update.JobsAhead > 0
+                                ? $"Drucker belegt. Warteschlange: {update.JobsAhead} vor dir."
+                                : "Du bist als Nächstes dran.";
+                            _isSuccess = true;
+                            break;
+                        case QueueStatus.Printing:
+                            _message = "Deine Labels werden jetzt gedruckt...";
+                            _isSuccess = true;
+                            break;
+                    }
 
-            _message = $"IDENTITY VERIFIED: {userName}";
-            _isSuccess = true;
+                    StateHasChanged();
+                });
+            });
+
+            var result = await PrintQueue.EnqueueAsync(() => PrintLabelAsync(pngBytes), queueProgress);
+
+            if (result.Success)
+            {
+                _message = $"IDENTITY VERIFIED: {userName}";
+                _isSuccess = true;
+            }
+            else
+            {
+                _message = "SYSTEM FAILURE";
+                _isSuccess = false;
+                Logger.LogError("Queued print failed: {Message}", result.ErrorMessage);
+            }
         }
         catch (Exception e)
         {
@@ -76,5 +95,33 @@ public partial class Home
         StateHasChanged();
 
         await JSRuntime.InvokeVoidAsync("startMatrixAnimation");
+    }
+
+    private async Task PrintLabelAsync(byte[] pngBytes)
+    {
+        var fileName = $"/tmp/label_{Guid.NewGuid():N}.png";
+        await File.WriteAllBytesAsync(fileName, pngBytes);
+
+        try
+        {
+            await RasterService.PrintImageDirectAsync(fileName);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Direct print failed, falling back to CUPS");
+            await PrintService.Print(fileName);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(fileName))
+                    File.Delete(fileName);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Failed to clean up temp print file {File}", fileName);
+            }
+        }
     }
 }

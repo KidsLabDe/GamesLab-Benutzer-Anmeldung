@@ -10,6 +10,7 @@ public class BrotherRasterService
 
     // Standard path for the first USB printer on Linux
     private const string PrinterDevicePath = "/dev/usb/lp0";
+    private const int BusyRetryDelayMs = 1000;
 
     public BrotherRasterService(ILogger<BrotherRasterService> logger)
     {
@@ -183,28 +184,52 @@ public class BrotherRasterService
 
     public async Task PrintImageDirectAsync(string imagePath)
     {
-        try
-        {
-            BrotherPrintServer.PrintImage(imagePath);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to print raster image");
-        }
+        await WaitForDeviceAsync();
 
-        return;
-        
-        try
+        var attempt = 0;
+        while (true)
         {
-            var rasterBytes = ConvertPngToRaster(imagePath);
-
-            _logger.LogInformation("Writing {Bytes} bytes of raster data...", rasterBytes.Length);
-            await using var stream = File.OpenWrite(PrinterDevicePath);
-            await stream.WriteAsync(rasterBytes);
+            try
+            {
+                BrotherPrintServer.PrintImage(imagePath);
+                return;
+            }
+            catch (IOException ex) when (IsDeviceBusy(ex))
+            {
+                attempt++;
+                _logger.LogWarning(ex, "Printer busy, retrying attempt {Attempt}", attempt);
+                await Task.Delay(BusyRetryDelayMs);
+                await WaitForDeviceAsync();
+            }
         }
-        catch (Exception ex)
+    }
+
+    private static bool IsDeviceBusy(Exception ex)
+        => ex is IOException ioEx && ioEx.Message.Contains("busy", StringComparison.OrdinalIgnoreCase);
+
+    private async Task WaitForDeviceAsync()
+    {
+        var attempt = 0;
+        while (true)
         {
-            _logger.LogError(ex, "Failed to print raster image");
+            try
+            {
+                await using var stream = new FileStream(
+                    PrinterDevicePath,
+                    FileMode.Open,
+                    FileAccess.ReadWrite,
+                    FileShare.ReadWrite);
+
+                return;
+            }
+            catch (IOException ex)
+            {
+                attempt++;
+                if (attempt % 5 == 0)
+                    _logger.LogInformation("Printer device still busy/unavailable: {Message}", ex.Message);
+
+                await Task.Delay(BusyRetryDelayMs);
+            }
         }
     }
 }

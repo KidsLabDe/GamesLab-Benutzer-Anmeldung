@@ -55,22 +55,18 @@ public class BrotherPrintServer
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"Error opening printer device '{path}': {ex.Message}");
-            Environment.Exit(1);
-            return null!; // unreachable
+            throw new IOException($"Error opening printer device '{path}'", ex);
         }
     }
 
     private static void Abort(string message)
     {
-        Console.Error.WriteLine(message);
-        Environment.Exit(1);
+        throw new InvalidOperationException(message);
     }
 
     private static void Abort(string format, params object[] args)
     {
-        Console.Error.WriteLine(format, args);
-        Environment.Exit(1);
+        throw new InvalidOperationException(string.Format(format, args));
     }
 
     /// <summary>
@@ -78,109 +74,114 @@ public class BrotherPrintServer
     /// </summary>
     private static void Ql570Print(PngData img, int paperType, byte[]? paperParams)
     {
-        if (_printerStream == null)
+        var stream = _printerStream ?? throw new InvalidOperationException("Printer is not opened.");
+
+        try
         {
-            Abort("Printer is not opened.");
-        }
+            using var writer = new BinaryWriter(stream, System.Text.Encoding.ASCII, leaveOpen: true);
 
-        using var writer = new BinaryWriter(_printerStream, System.Text.Encoding.ASCII, leaveOpen: true);
-
-        // Init: ESC @
-        writer.Write(ESC);
-        writer.Write((byte)'@');
-
-        // Set media type (ESC i z ...)
-        if (paperType == INDIVIDUAL)
-        {
-            // Individual paper with specific params
-            if (paperParams == null || paperParams.Length != 4)
-                Abort("Invalid individual paper parameters.");
-
-            byte f1 = (byte)(0x0e | (QUALITY ? 0x40 : 0x00));
-            byte f2 = 0x0b;
-
+            // Init: ESC @
             writer.Write(ESC);
-            writer.Write((byte)'i');
-            writer.Write((byte)'z');
-            writer.Write(f1);
-            writer.Write(f2);
-            writer.Write(paperParams[0]);
-            writer.Write(paperParams[1]);
-            writer.Write(paperParams[2]);
-            writer.Write(paperParams[3]);
-            writer.Write((byte)0x00); // print length etc. (unused / zero like C code)
-            writer.Write((byte)0x00);
-            writer.Write((byte)0x00);
-            writer.Write((byte)0x00);
-        }
-        else
-        {
-            // Endless tape
-            byte f1 = (byte)(0xa6 | (QUALITY ? 0x40 : 0x00));
-            byte f2 = 0x0a;
+            writer.Write((byte)'@');
 
-            writer.Write(ESC);
-            writer.Write((byte)'i');
-            writer.Write((byte)'z');
-            writer.Write(f1);
-            writer.Write(f2);
-            writer.Write((byte)paperType);
-            writer.Write((byte)0x00); // media length (mm) if not endless
-            writer.Write((byte)(img.H & 0xff)); // print length LSB
-            writer.Write((byte)((img.H >> 8) & 0xff)); // print length MSB
-            writer.Write((byte)0x00);
-            writer.Write((byte)0x00);
-            writer.Write((byte)0x00);
-            writer.Write((byte)0x00);
-        }
-
-        // Set cut type: ESC i K CUTTER_ON
-        writer.Write(ESC);
-        writer.Write((byte)'i');
-        writer.Write((byte)'K');
-        writer.Write(CUTTER_ON);
-
-        // Enable cutter: ESC i A CUTTING_EVERY
-        writer.Write(ESC);
-        writer.Write((byte)'i');
-        writer.Write((byte)'A');
-        writer.Write(CUTTING_EVERY);
-
-        // Set margin = 0: ESC i d 0 0
-        writer.Write(ESC);
-        writer.Write((byte)'i');
-        writer.Write((byte)'d');
-        writer.Write((byte)0x00);
-        writer.Write((byte)0x00);
-
-        // Send raster data
-        int lineBytes = (img.W + 7) / 8;
-        const int printerBytesPerRow = 90; // 90 bytes * 8 = 720 dots
-
-        for (int row = 0; row < img.H; row++)
-        {
-            // "g" command: 'g', 0x00, 90
-            writer.Write((byte)'g');
-            writer.Write((byte)0x00);
-            writer.Write((byte)printerBytesPerRow);
-
-            int offset = row * lineBytes;
-            int toCopy = Math.Min(lineBytes, printerBytesPerRow);
-
-            writer.Write(img.Data, offset, toCopy);
-
-            // pad to 90 bytes
-            for (int j = toCopy; j < printerBytesPerRow; j++)
+            // Set media type (ESC i z ...)
+            if (paperType == INDIVIDUAL)
             {
+                // Individual paper with specific params
+                if (paperParams == null || paperParams.Length != 4)
+                    Abort("Invalid individual paper parameters.");
+
+                byte f1 = (byte)(0x0e | (QUALITY ? 0x40 : 0x00));
+                byte f2 = 0x0b;
+
+                writer.Write(ESC);
+                writer.Write((byte)'i');
+                writer.Write((byte)'z');
+                writer.Write(f1);
+                writer.Write(f2);
+                writer.Write(paperParams[0]);
+                writer.Write(paperParams[1]);
+                writer.Write(paperParams[2]);
+                writer.Write(paperParams[3]);
+                writer.Write((byte)0x00); // print length etc. (unused / zero like C code)
+                writer.Write((byte)0x00);
+                writer.Write((byte)0x00);
                 writer.Write((byte)0x00);
             }
+            else
+            {
+                // Endless tape
+                byte f1 = (byte)(0xa6 | (QUALITY ? 0x40 : 0x00));
+                byte f2 = 0x0a;
+
+                writer.Write(ESC);
+                writer.Write((byte)'i');
+                writer.Write((byte)'z');
+                writer.Write(f1);
+                writer.Write(f2);
+                writer.Write((byte)paperType);
+                writer.Write((byte)0x00); // media length (mm) if not endless
+                writer.Write((byte)(img.H & 0xff)); // print length LSB
+                writer.Write((byte)((img.H >> 8) & 0xff)); // print length MSB
+                writer.Write((byte)0x00);
+                writer.Write((byte)0x00);
+                writer.Write((byte)0x00);
+                writer.Write((byte)0x00);
+            }
+
+            // Set cut type: ESC i K CUTTER_ON
+            writer.Write(ESC);
+            writer.Write((byte)'i');
+            writer.Write((byte)'K');
+            writer.Write(CUTTER_ON);
+
+            // Enable cutter: ESC i A CUTTING_EVERY
+            writer.Write(ESC);
+            writer.Write((byte)'i');
+            writer.Write((byte)'A');
+            writer.Write(CUTTING_EVERY);
+
+            // Set margin = 0: ESC i d 0 0
+            writer.Write(ESC);
+            writer.Write((byte)'i');
+            writer.Write((byte)'d');
+            writer.Write((byte)0x00);
+            writer.Write((byte)0x00);
+
+            // Send raster data
+            int lineBytes = (img.W + 7) / 8;
+            const int printerBytesPerRow = 90; // 90 bytes * 8 = 720 dots
+
+            for (int row = 0; row < img.H; row++)
+            {
+                // "g" command: 'g', 0x00, 90
+                writer.Write((byte)'g');
+                writer.Write((byte)0x00);
+                writer.Write((byte)printerBytesPerRow);
+
+                int offset = row * lineBytes;
+                int toCopy = Math.Min(lineBytes, printerBytesPerRow);
+
+                writer.Write(img.Data, offset, toCopy);
+
+                // pad to 90 bytes
+                for (int j = toCopy; j < printerBytesPerRow; j++)
+                {
+                    writer.Write((byte)0x00);
+                }
+            }
+
+            // Print: 0x1a
+            writer.Write((byte)0x1a);
+
+            writer.Flush();
+            stream.Flush();
         }
-
-        // Print: 0x1a
-        writer.Write((byte)0x1a);
-
-        writer.Flush();
-        _printerStream.Flush();
+        finally
+        {
+            stream.Dispose();
+            _printerStream = null!;
+        }
     }
 
     /// <summary>
