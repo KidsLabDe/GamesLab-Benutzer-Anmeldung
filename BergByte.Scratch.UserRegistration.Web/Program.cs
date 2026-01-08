@@ -1,5 +1,6 @@
 using BergByte.Scratch.UserRegistration.Core.Services;
 using BergByte.Scratch.UserRegistration.Web.Components;
+using BergByte.Scratch.UserRegistration.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -9,6 +10,7 @@ builder.Services.AddRazorComponents()
 
 builder.Services.AddScoped<BrotherRasterService>();
 builder.Services.AddSingleton<PrintQueueService>();
+builder.Services.AddHttpClient<IUserProfileClient, UserProfileClient>();
 
 var app = builder.Build();
 

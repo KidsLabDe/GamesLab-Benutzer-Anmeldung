@@ -7,6 +7,11 @@
     container_name: bergbyte-scratch-userregistration
     ports:
       - "8080:8080"
+    environment:
+      # Override via .env or environment to point at your profile service
+      - UserProfileApi__BaseUrl=${USER_PROFILE_API_BASEURL:-https://api.example.com/}
+      - UserProfileApi__Endpoint=${USER_PROFILE_API_ENDPOINT:-profiles/{userName}}
+      - UserProfileApi__ApiToken=${USER_PROFILE_API_TOKEN:-}
     devices:
       # Grant read, write, and mknod permissions to the USB printer device
       # Ensure host permissions are configured (see README.md "USB Permissions Setup")

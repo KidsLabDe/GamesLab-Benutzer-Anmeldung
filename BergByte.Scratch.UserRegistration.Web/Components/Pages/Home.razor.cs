@@ -2,6 +2,7 @@ using BergByte.Scratch.UserRegistration.Core.Helpers;
 using BergByte.Scratch.UserRegistration.Core.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using BergByte.Scratch.UserRegistration.Web.Services;
 
 namespace BergByte.Scratch.UserRegistration.Web.Components.Pages;
 
@@ -21,6 +22,7 @@ public partial class Home
     [Inject] private ILogger<Home> Logger { get; set; } = null!;
     [Inject] private BrotherRasterService RasterService { get; set; } = null!;
     [Inject] private PrintQueueService PrintQueue { get; set; } = null!;
+    [Inject] private IUserProfileClient UserProfileClient { get; set; } = null!;
 
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -45,8 +47,9 @@ public partial class Home
 
         try
         {
-            var emojis = new List<string> { "😊", "😁", "😍", "🥰", "🤩" };
-            var className = "Mario";
+            var profile = await UserProfileClient.GetProfileAsync(userName);
+            var emojis = profile.Emojis.ToList();
+            var className = profile.ClassName;
 
             var pngBytes = LabelRenderer.CreateLabel(emojis: emojis, className: className);
 
