@@ -1,4 +1,3 @@
-using BergByte.Scratch.UserRegistration.Core.Models;
 using BergByte.Scratch.UserRegistration.Core.Services;
 using BergByte.Scratch.UserRegistration.Web.Components;
 
@@ -8,10 +7,6 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
-builder.Services.Configure<CupsOptions>(builder.Configuration.GetSection("Cups"));
-
-builder.Services.AddHttpClient();
-builder.Services.AddScoped<PrintService>();
 builder.Services.AddScoped<BrotherRasterService>();
 builder.Services.AddSingleton<PrintQueueService>();
 

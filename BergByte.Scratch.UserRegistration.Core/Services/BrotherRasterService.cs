@@ -21,7 +21,7 @@ public class BrotherRasterService
     {
         if (!File.Exists(PrinterDevicePath))
         {
-            _logger.LogError("Printer not found at {Path}. Ensure Docker maps the device and CUPS isn't locking it.",
+            _logger.LogError("Printer not found at {Path}. Ensure Docker maps the device and no other process is locking it.",
                 PrinterDevicePath);
             return;
         }

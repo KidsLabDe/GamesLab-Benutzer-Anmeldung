@@ -1,6 +1,6 @@
 # Matrix Registration System
 
-A Blazor-based registration system with a "Matrix" theme that automatically prints labels via a Brother QL printer upon successful login.
+A Blazor-based registration system with a "Matrix" theme that prints labels on a Brother QL printer using raw USB access (no CUPS required).
 
 ## 🛠️ Development Tools
 
@@ -9,64 +9,73 @@ To develop this **Blazor** application using **.NET 10**, ensure you have the fo
 *   **[.NET 10 SDK](https://dotnet.microsoft.com/download)**
 *   **IDE**:
     *   **[JetBrains Rider](https://www.jetbrains.com/rider/)** (Recommended, Cross-platform)
-    *   **[Visual Studio](https://visualstudio.microsoft.com/)** (Recommended for Windows users)
-*   **Docker** (Required for the CUPS server and production deployment)
+    *   **[Visual Studio](https://visualstudio.microsoft.com/)** (alternative for Windows users)
+*   **Docker** (for containerized runs/deployment)
 
 ## 💻 Dev Setup
 
-To run the application locally (e.g., via IDE) while connected to a printer server:
+Printing now writes directly to the USB device file (`/dev/usb/lp0`) exposed by the Brother printer—no print server is needed.
 
-### Configuration (`appsettings.Development.json`)
-The development configuration is set up to talk to a CUPS server running on the local machine (host) or exposed via Docker port forwarding.
-```json
-{
-  "Cups": {
-    "Uri": "http://localhost:631",
-    "PrinterUri": "ipp://localhost:631/printers/Brother_QL-560"
-  }
-}
+1. Plug the Brother printer into the host and confirm it appears as `/dev/usb/lp0` (adjust the device mapping if your path differs).
+2. Run the app via your IDE, or with Docker/Compose while passing the USB device through to the container.
+
+## 🔐 USB Permissions Setup (Linux)
+
+For Docker to access the USB printer, you need to configure host permissions. **Choose one approach:**
+
+### Option A: Temporary Permissions (Quick Testing)
+```bash
+sudo chmod 666 /dev/usb/lp0
 ```
-### CUPS Server Setup
-You need a running CUPS instance to handle printing. The project includes a `cups` service in the Docker Compose definition which can be used for development:
+⚠️ *This resets on reboot or device reconnection.*
 
-1.  **Start the CUPS service:**
-    ```bash
-    docker compose up cups -d
-    ```
-2.  **Access CUPS:** Open `http://localhost:631`.
-3.  **Manage Printers:** Ensure your Brother printer is connected via USB and properly configured in the CUPS interface.
+### Option B: Persistent udev Rule (Recommended for Production)
+1. Find your printer's vendor ID:
+   ```bash
+   lsusb
+   # Look for Brother printer, note the ID (e.g., "04f9:xxxx")
+   ```
 
-*Note: If running Docker on Linux, ensure the container has permissions to access the USB devices.*
+2. Create a udev rule:
+   ```bash
+   sudo nano /etc/udev/rules.d/99-brother-printer.rules
+   ```
+
+3. Add this line (replace `04f9` with your vendor ID):
+   ```
+   SUBSYSTEM=="usb", ATTRS{idVendor}=="04f9", MODE="0666"
+   ```
+
+4. Reload udev rules:
+   ```bash
+   sudo udevadm control --reload-rules
+   sudo udevadm trigger
+   ```
+
+5. Reconnect the printer or reboot.
+
+This ensures the device is automatically accessible whenever it's plugged in.
 
 ## 🚀 Production Publishing
 
-For production, the application runs inside a container alongside the CUPS service, orchestrating communication via the internal Docker network.
+Single container workflow for raw USB printing (no additional services required):
 
-### Docker Compose (`compose.yaml`)
-The `compose.yaml` defines the relationship between the web app and the print server. It ensures the `cups` service has access to USB hardware.
-```yaml
-services:
-
-  bergbyte.scratch.userregistration.web:
-    depends_on:
-      - cups
-
-  cups:
-    devices:
-      - /dev/bus/usb:/dev/bus/usb
+**Build the image**
+```bash
+docker build -t bergbyte-scratch-userregistration .
 ```
-### Configuration (`appsettings.json`)
-The production `appsettings.json` points to the internal Docker service name (`cups`) instead of `localhost`.
-```json
-{
-  "Cups": {
-    "Uri": "http://cups:631",
-    "PrinterUri": "ipp://cups:631/printers/Brother_QL-560"
-  }
-}
+**Run with docker**
+```bash
+docker run --rm \
+    -p 8080:8080 \
+    --device /dev/usb/lp0:/dev/usb/lp0:rwm \
+    bergbyte-scratch-userregistration
 ```
-### Deployment
-To build and start the entire stack:
+*Note: The `:rwm` flag grants read, write, and mknod permissions to the device.*
+
+**Run with docker compose**
 ```bash
 docker compose up --build -d
 ```
+
+The included `compose.yaml` maps `/dev/usb/lp0` into the container and publishes port `8080`. If your printer appears under a different device path, update the `devices` entry accordingly.

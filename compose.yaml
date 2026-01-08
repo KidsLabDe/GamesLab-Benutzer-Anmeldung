@@ -4,4 +4,10 @@
     build:
       context: .
       dockerfile: BergByte.Scratch.UserRegistration.Web/Dockerfile
-
+    container_name: bergbyte-scratch-userregistration
+    ports:
+      - "8080:8080"
+    devices:
+      # Grant read, write, and mknod permissions to the USB printer device
+      # Ensure host permissions are configured (see README.md "USB Permissions Setup")
+      - /dev/usb/lp0:/dev/usb/lp0:rwm

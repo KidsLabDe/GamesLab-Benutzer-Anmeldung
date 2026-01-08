@@ -20,7 +20,6 @@ public partial class Home
 
     [Inject] private ILogger<Home> Logger { get; set; } = null!;
     [Inject] private BrotherRasterService RasterService { get; set; } = null!;
-    [Inject] private PrintService PrintService { get; set; } = null!;
     [Inject] private PrintQueueService PrintQueue { get; set; } = null!;
 
 
@@ -180,8 +179,8 @@ public partial class Home
         }
         catch (Exception ex)
         {
-            Logger.LogWarning(ex, "Direct print failed, falling back to CUPS");
-            await PrintService.Print(fileName);
+            Logger.LogError(ex, "Direct print failed");
+            throw;
         }
         finally
         {
