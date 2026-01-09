@@ -258,14 +258,15 @@ public static class LabelRenderer
 
     private static void DrawTextCentered(SKCanvas canvas, SKPaint paint, string text, SKRect containerRect)
     {
-        var textWidth = paint.MeasureText(text);
+        var trimmedText = text.TrimEnd('\uFE0F');
+        var textWidth = paint.MeasureText(trimmedText);
         var fontMetrics = paint.FontMetrics;
         var textHeight = fontMetrics.Descent - fontMetrics.Ascent;
 
         var x = containerRect.Left + (containerRect.Width - textWidth) / 2f;
         var y = containerRect.Top + (containerRect.Height + textHeight) / 2f - fontMetrics.Descent;
 
-        canvas.DrawText(text, x, y, paint);
+        canvas.DrawText(trimmedText, x, y, paint);
     }
 
     public static byte[] CreateNameplate(string name)

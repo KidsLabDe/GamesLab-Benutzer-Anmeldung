@@ -57,7 +57,8 @@ public static class LabelTestUtility
             float x = col * cellSize + cellSize / 2f;
             float y = row * cellSize + cellSize / 2f + (textPaint.TextSize * 0.35f);
 
-            canvas.DrawText(emojis[i], x, y, textPaint);
+            var emoji = emojis[i].TrimEnd('\uFE0F');
+            canvas.DrawText(emoji, x, y, textPaint);
         }
 
         // Apply the same dithering logic from LabelRenderer
