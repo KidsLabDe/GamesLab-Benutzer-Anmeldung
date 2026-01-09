@@ -24,7 +24,7 @@ public static class LabelRenderer
         var margin = MmToPx(2f); // 2 mm outer margin
         var strokeWidth = 2f;
 
-        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Gray8, SKAlphaType.Opaque));
+        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
         var canvas = surface.Canvas;
 
         // background: white
@@ -104,10 +104,157 @@ public static class LabelRenderer
 
         DrawTextCentered(canvas, textPaint, emojiText, row2Rect);
 
+        // --- Apply Halftoning (Floyd-Steinberg Dithering) ---
+        using var snapshot = surface.Snapshot();
+        using var ditheredBitmap = ApplyFloydSteinbergDithering(snapshot);
+
         // encode to PNG
-        using var image = surface.Snapshot();
-        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        using var data = ditheredBitmap.Encode(SKEncodedImageFormat.Png, 100);
         return data.ToArray();
+    }
+
+    private static SKBitmap ApplyFloydSteinbergDithering(SKImage image)
+    {
+        var bitmap = SKBitmap.FromImage(image);
+        var width = bitmap.Width;
+        var height = bitmap.Height;
+
+        // Ensure we are working with Bgra8888 for the source
+        if (bitmap.ColorType != SKColorType.Bgra8888)
+        {
+            var bgraBitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+            bitmap.CopyTo(bgraBitmap);
+            bitmap.Dispose();
+            bitmap = bgraBitmap;
+        }
+
+        // Create a Gray8 bitmap for the dithering result
+        var grayBitmap = new SKBitmap(width, height, SKColorType.Gray8, SKAlphaType.Opaque);
+
+        // Manually convert to grayscale with luminance formula and alpha blending (assume white background)
+        // We apply a non-linear mapping (S-curve) to improve contrast in both dark and light areas.
+        // This helps dark emojis like 🐙 keep their detail and light emojis like 🍦 remain visible.
+        
+        unsafe
+        {
+            byte* srcPtr = (byte*)bitmap.GetPixels().ToPointer();
+            byte* dstPtr = (byte*)grayBitmap.GetPixels().ToPointer();
+            int srcRowBytes = bitmap.RowBytes;
+            int dstRowBytes = grayBitmap.RowBytes;
+
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    // Bgra8888
+                    byte* pixel = srcPtr + (y * srcRowBytes) + (x * 4);
+                    byte b = pixel[0];
+                    byte g = pixel[1];
+                    byte r = pixel[2];
+                    byte a = pixel[3];
+
+                    // Alpha blend with white background
+                    float alpha = a / 255f;
+                    float rb = r * alpha + 255 * (1 - alpha);
+                    float gb = g * alpha + 255 * (1 - alpha);
+                    float bb = b * alpha + 255 * (1 - alpha);
+
+                    // Standard luminance formula
+                    float grayValue = 0.299f * rb + 0.587f * gb + 0.114f * bb;
+                    
+                    // Normalize to 0.0 - 1.0
+                    float n = grayValue / 255f;
+
+                    // Apply a subtle S-curve to increase contrast.
+                    // This darkens light-grays slightly and lightens dark-grays slightly relative to their ends,
+                    // but primarily it preserves the midtones where details usually are.
+                    // However, for thermal printers, we often want to "stretch" the midtones.
+                    
+                    // Simple contrast stretch:
+                    // we want to ensure 0.95 (very light) doesn't just disappear into white (1.0)
+                    // and 0.05 (very dark) doesn't just disappear into black (0.0)
+                    // after dithering.
+                    
+                    if (n > 0.8f && n < 0.99f) 
+                    {
+                        // Darken highlights slightly to ensure they produce some dots, 
+                        // but leave pure white (or very close to it) alone.
+                        n = 0.8f + (n - 0.8f) * 0.5f; 
+                    }
+                    else if (n < 0.2f)
+                    {
+                        // Lighten shadows slightly to ensure they don't go pure black
+                        n = n * 1.5f;
+                    }
+
+                    // Re-scale and clamp
+                    grayValue = n * 255f;
+                    
+                    if (grayValue > 255) grayValue = 255;
+                    if (grayValue < 0) grayValue = 0;
+
+                    dstPtr[y * dstRowBytes + x] = (byte)grayValue;
+                }
+            }
+        }
+
+        bitmap.Dispose();
+        bitmap = grayBitmap;
+
+        IntPtr pixels = bitmap.GetPixels();
+        int rowBytes = bitmap.RowBytes;
+
+        unsafe
+        {
+            byte* ptr = (byte*)pixels.ToPointer();
+
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int offset = y * rowBytes + x;
+                    int oldPixel = ptr[offset];
+                    int newPixel = oldPixel < 128 ? 0 : 255;
+                    ptr[offset] = (byte)newPixel;
+
+                    int error = oldPixel - newPixel;
+
+                    // Distribute error
+                    if (x + 1 < width)
+                    {
+                        int nextOffset = y * rowBytes + (x + 1);
+                        ptr[nextOffset] = Clamp(ptr[nextOffset] + (error * 7 / 16));
+                    }
+
+                    if (y + 1 < height)
+                    {
+                        if (x > 0)
+                        {
+                            int belowLeftOffset = (y + 1) * rowBytes + (x - 1);
+                            ptr[belowLeftOffset] = Clamp(ptr[belowLeftOffset] + (error * 3 / 16));
+                        }
+
+                        int belowOffset = (y + 1) * rowBytes + x;
+                        ptr[belowOffset] = Clamp(ptr[belowOffset] + (error * 5 / 16));
+
+                        if (x + 1 < width)
+                        {
+                            int belowRightOffset = (y + 1) * rowBytes + (x + 1);
+                            ptr[belowRightOffset] = Clamp(ptr[belowRightOffset] + (error * 1 / 16));
+                        }
+                    }
+                }
+            }
+        }
+
+        return bitmap;
+    }
+
+    private static byte Clamp(int value)
+    {
+        if (value < 0) return 0;
+        if (value > 255) return 255;
+        return (byte)value;
     }
 
     private static void DrawTextCentered(SKCanvas canvas, SKPaint paint, string text, SKRect containerRect)
@@ -129,7 +276,7 @@ public static class LabelRenderer
         var height = MmToPx(29f);
         var margin = MmToPx(3f);
 
-        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Gray8, SKAlphaType.Opaque));
+        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
         var canvas = surface.Canvas;
         canvas.Clear(SKColors.White);
 
@@ -267,8 +414,12 @@ public static class LabelRenderer
             Console.WriteLine($"Failed to load logo: {e.Message}");
         }
 
-        using var image = surface.Snapshot();
-        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        // --- Apply Halftoning (Floyd-Steinberg Dithering) ---
+        using var snapshot = surface.Snapshot();
+        using var ditheredBitmap = ApplyFloydSteinbergDithering(snapshot);
+
+        // encode to PNG
+        using var data = ditheredBitmap.Encode(SKEncodedImageFormat.Png, 100);
         return data.ToArray();
     }
 }
