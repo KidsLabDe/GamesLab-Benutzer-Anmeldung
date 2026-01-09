@@ -10,7 +10,7 @@ builder.Services.AddRazorComponents()
 
 builder.Services.AddScoped<BrotherRasterService>();
 builder.Services.AddSingleton<PrintQueueService>();
-builder.Services.AddHttpClient<IUserProfileClient, UserProfileClient>();
+builder.Services.AddHttpClient<IScratchClient, ScratchClient>();
 
 var app = builder.Build();
 

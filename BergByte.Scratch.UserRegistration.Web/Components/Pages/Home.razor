@@ -20,6 +20,14 @@
                 <div class="input-group">
                     <InputText placeholder="Vorname" @bind-Value="userName" class="matrix-input"/>
                 </div>
+                <div class="input-group">
+                    <select @bind="_selectedKlassenId" class="matrix-input matrix-select">
+                        @foreach (var klasse in _klassen)
+                        {
+                            <option value="@klasse.Id">@klasse.Name</option>
+                        }
+                    </select>
+                </div>
                 <div class="on-screen-keyboard">
                     <div class="key-row">
                         @foreach (var key in _keyboardRow1)
@@ -148,6 +156,11 @@
 
     .matrix-input:focus {
         box-shadow: 0 10px 10px -10px rgba(0, 255, 0, 0.5);
+    }
+
+    .matrix-select option {
+        background: black;
+        color: #0F0;
     }
 
     /* Button Styling */

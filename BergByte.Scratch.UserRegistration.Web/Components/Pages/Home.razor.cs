@@ -22,7 +22,16 @@ public partial class Home
     [Inject] private ILogger<Home> Logger { get; set; } = null!;
     [Inject] private BrotherRasterService RasterService { get; set; } = null!;
     [Inject] private PrintQueueService PrintQueue { get; set; } = null!;
-    [Inject] private IUserProfileClient UserProfileClient { get; set; } = null!;
+    [Inject] private IScratchClient ScratchClient { get; set; } = null!;
+
+    private IReadOnlyList<ScratchClass> _klassen = [];
+    private string? _selectedKlassenId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _klassen = await ScratchClient.GetKlassenAsync();
+        _selectedKlassenId = _klassen.FirstOrDefault()?.Id;
+    }
 
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -47,11 +56,28 @@ public partial class Home
 
         try
         {
-            var profile = await UserProfileClient.GetProfileAsync(userName);
-            var emojis = profile.Emojis.ToList();
-            var className = profile.ClassName;
+            if (string.IsNullOrEmpty(_selectedKlassenId))
+            {
+                _message = "KLASSE FEHLT";
+                _isSuccess = false;
+                StateHasChanged();
+                return;
+            }
+
+            var response = await ScratchClient.RegisterStudentAsync(_selectedKlassenId, userName);
+            if (response == null)
+            {
+                _message = "REGISTRATION FAILED";
+                _isSuccess = false;
+                StateHasChanged();
+                return;
+            }
+
+            var emojis = response.EmojiCode.EnumerateRunes().Select(r => r.ToString()).ToList();
+            var className = _klassen.FirstOrDefault(k => k.Id == _selectedKlassenId)?.Name ?? "Scratch";
 
             var pngBytes = LabelRenderer.CreateLabel(emojis: emojis, className: className);
+            var nameplateBytes = LabelRenderer.CreateNameplate(userName);
 
             var queueProgress = new Progress<QueueUpdate>(update =>
             {
@@ -75,7 +101,11 @@ public partial class Home
                 });
             });
 
-            var result = await PrintQueue.EnqueueAsync(() => PrintLabelAsync(pngBytes), queueProgress);
+            var result = await PrintQueue.EnqueueAsync(async () =>
+            {
+                await PrintLabelAsync(pngBytes);
+                await PrintLabelAsync(nameplateBytes);
+            }, queueProgress);
 
             if (result.Success)
             {

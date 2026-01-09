@@ -109,7 +109,7 @@ public static class LabelRenderer
         canvas.Clear(SKColors.White);
 
         // Decoration: Rounded Double Border
-        using var paint = new SKPaint
+        using var borderPaint = new SKPaint
         {
             Color = SKColors.Black,
             IsAntialias = true,
@@ -118,52 +118,100 @@ public static class LabelRenderer
         };
 
         var rect = new SKRect(margin, margin, width - margin, height - margin);
-        canvas.DrawRoundRect(rect, 15, 15, paint);
+        canvas.DrawRoundRect(rect, 15, 15, borderPaint);
 
-        paint.StrokeWidth = 1f;
+        borderPaint.StrokeWidth = 1f;
         var innerRect = rect;
         innerRect.Inflate(-5, -5);
-        canvas.DrawRoundRect(innerRect, 10, 10, paint);
+        canvas.DrawRoundRect(innerRect, 10, 10, borderPaint);
+
+        var contentRect = innerRect;
+        contentRect.Inflate(-10, -10);
 
         // Draw Name (Centered)
-        paint.Style = SKPaintStyle.Fill;
-        paint.TextAlign = SKTextAlign.Center;
-        paint.TextSize = height * 0.3f;
-        paint.Typeface = SKTypeface.Default;
-
-        var maxTextWidth = innerRect.Width * 0.9f; // Keep some padding
-        var textWidth = paint.MeasureText(name);
-
-        if (textWidth > maxTextWidth)
+        using var textPaint = new SKPaint
         {
-            // Text is too wide, split into two lines
-            var parts = name.Split(' ');
-            string line1 = "", line2 = "";
+            Color = SKColors.Black,
+            IsAntialias = true,
+            Style = SKPaintStyle.Fill,
+            TextAlign = SKTextAlign.Center,
+            Typeface = SKTypeface.Default
+        };
 
-            // Simple heuristic: split roughly in half by word count
-            int mid = (parts.Length + 1) / 2;
-            line1 = string.Join(" ", parts[..mid]);
-            line2 = string.Join(" ", parts[mid..]);
+        // Try to fit text on one line first
+        var maxTextWidth = contentRect.Width;
+        var initialTextSize = height * 0.4f;
+        textPaint.TextSize = initialTextSize;
 
-            // Reduce text size slightly for two lines
-            paint.TextSize = height * 0.22f;
-            var fontMetrics2 = paint.FontMetrics;
-            var lineHeight = fontMetrics2.Descent - fontMetrics2.Ascent;
+        var textWidth = textPaint.MeasureText(name);
 
-            // Draw first line
-            var y1 = height / 2f - lineHeight * 0.6f;
-            canvas.DrawText(line1, width / 2f, y1, paint);
+        if (textWidth <= maxTextWidth)
+        {
+            // Scale up if it's too small
+            while (textWidth < maxTextWidth * 0.9f && textPaint.TextSize < height * 0.6f)
+            {
+                textPaint.TextSize += 1f;
+                textWidth = textPaint.MeasureText(name);
+            }
 
-            // Draw second line
-            var y2 = height / 2f + lineHeight * 0.6f;
-            canvas.DrawText(line2, width / 2f, y2, paint);
+            // Scale down if it's too big
+            while (textWidth > maxTextWidth && textPaint.TextSize > 10)
+            {
+                textPaint.TextSize -= 1f;
+                textWidth = textPaint.MeasureText(name);
+            }
+
+            var fontMetrics = textPaint.FontMetrics;
+            var textY = height / 2f - (fontMetrics.Ascent + fontMetrics.Descent) / 2f;
+            canvas.DrawText(name, width / 2f, textY, textPaint);
         }
         else
         {
-            // Center text optically (single line)
-            var fontMetrics = paint.FontMetrics;
-            var textY = height / 2f - (fontMetrics.Ascent + fontMetrics.Descent) / 2f;
-            canvas.DrawText(name, width / 2f, textY, paint);
+            // Try splitting into two lines
+            var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length > 1)
+            {
+                // Simple heuristic: split roughly in half by word count
+                int mid = (parts.Length + 1) / 2;
+                var line1 = string.Join(" ", parts[..mid]);
+                var line2 = string.Join(" ", parts[mid..]);
+
+                textPaint.TextSize = height * 0.3f;
+                
+                // Adjust size for both lines to fit
+                void ScaleToFit(string l1, string l2)
+                {
+                    while ((textPaint.MeasureText(l1) > maxTextWidth || textPaint.MeasureText(l2) > maxTextWidth) && textPaint.TextSize > 10)
+                    {
+                        textPaint.TextSize -= 1f;
+                    }
+                }
+                
+                ScaleToFit(line1, line2);
+
+                var fontMetrics = textPaint.FontMetrics;
+                var lineHeight = fontMetrics.Descent - fontMetrics.Ascent;
+                var totalTextHeight = lineHeight * 1.2f;
+
+                var y1 = height / 2f - (totalTextHeight / 2f) - fontMetrics.Ascent;
+                var y2 = y1 + lineHeight;
+
+                canvas.DrawText(line1, width / 2f, y1, textPaint);
+                canvas.DrawText(line2, width / 2f, y2, textPaint);
+            }
+            else
+            {
+                // Single long word, just scale down
+                while (textWidth > maxTextWidth && textPaint.TextSize > 10)
+                {
+                    textPaint.TextSize -= 1f;
+                    textWidth = textPaint.MeasureText(name);
+                }
+
+                var fontMetrics = textPaint.FontMetrics;
+                var textY = height / 2f - (fontMetrics.Ascent + fontMetrics.Descent) / 2f;
+                canvas.DrawText(name, width / 2f, textY, textPaint);
+            }
         }
 
         // Draw Logo (Bottom Right)
