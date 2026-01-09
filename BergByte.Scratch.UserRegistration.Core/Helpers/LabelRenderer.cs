@@ -113,7 +113,7 @@ public static class LabelRenderer
         return data.ToArray();
     }
 
-    private static SKBitmap ApplyFloydSteinbergDithering(SKImage image)
+    internal static SKBitmap ApplyFloydSteinbergDithering(SKImage image)
     {
         var bitmap = SKBitmap.FromImage(image);
         var width = bitmap.Width;
@@ -165,21 +165,20 @@ public static class LabelRenderer
                     // Normalize to 0.0 - 1.0
                     float n = grayValue / 255f;
 
-                    // Apply a subtle S-curve to increase contrast.
-                    // This darkens light-grays slightly and lightens dark-grays slightly relative to their ends,
-                    // but primarily it preserves the midtones where details usually are.
-                    // However, for thermal printers, we often want to "stretch" the midtones.
-                    
-                    // Simple contrast stretch:
-                    // we want to ensure 0.95 (very light) doesn't just disappear into white (1.0)
-                    // and 0.05 (very dark) doesn't just disappear into black (0.0)
-                    // after dithering.
-                    
-                    if (n > 0.8f && n < 0.99f) 
+                    // Apply mapping curve to improve visibility on thermal printer
+                    if (n < 0.999f && n > 0.4f)
                     {
-                        // Darken highlights slightly to ensure they produce some dots, 
-                        // but leave pure white (or very close to it) alone.
-                        n = 0.8f + (n - 0.8f) * 0.5f; 
+                        // Darken highlights to ensure they produce dots.
+                        // The user wants a curve that darkens more near white (but not white itself)
+                        // and less as it gets darker, until it reaches 0.4.
+                        
+                        // Distance from 0.4
+                        float dist = (n - 0.4f) / 0.6f; // 0.0 at 0.4, 1.0 at 1.0
+                        
+                        // Use a quadratic curve: darkening is most aggressive near 1.0
+                        // and tapers off to zero at 0.4.
+                        float adjustment = 0.2f * dist * dist; 
+                        n = n - adjustment;
                     }
                     else if (n < 0.2f)
                     {
