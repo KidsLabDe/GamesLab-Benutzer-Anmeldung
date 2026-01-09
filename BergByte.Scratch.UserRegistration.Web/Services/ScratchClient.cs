@@ -1,11 +1,15 @@
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
+using System.Text.Json.Serialization;
 
 namespace BergByte.Scratch.UserRegistration.Web.Services;
 
 public record ScratchClass(string Id, string Name, IReadOnlyList<string> Lehrer);
 
-public record StudentRegistrationResponse(string Id, string Name, string EmojiCode);
+public class StudentRegistrationResponse
+{
+    [JsonPropertyName("id")] public string Id { get; set; }
+    [JsonPropertyName("name")] public string Name { get; set; }
+    [JsonPropertyName("emoji_code")] public string EmojiCode { get; set; }
+}
 
 public interface IScratchClient
 {
@@ -66,8 +70,8 @@ public class ScratchClient : IScratchClient
         try
         {
             if (_httpClient.BaseAddress is null)
-                return new("DEMO", vorname, "😊🤑😺👾🤖");
-            
+                return new() { Id = "DEMO", Name = vorname, EmojiCode = "😊🤑😺👾🤖" };
+
             var request = new { klassen_id = klassenId, vorname };
             var response =
                 await _httpClient.PostAsJsonAsync("api/schueler/vor-ort-anmeldung", request, cancellationToken);

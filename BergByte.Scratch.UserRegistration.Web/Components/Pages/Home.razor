@@ -13,13 +13,10 @@
                 <h1 class="glitch" data-text="@_message">@_message</h1>
             </div>
         }
-        else
+        else if (!ClassSelectionService.IsClassSelected)
         {
             <div class="login-box">
-                <h1 class="glitch" data-text="SYSTEM ACCESS">SYSTEM ACCESS</h1>
-                <div class="input-group">
-                    <InputText placeholder="Vorname" @bind-Value="userName" class="matrix-input"/>
-                </div>
+                <h1 class="glitch" data-text="SELECT CLASS">SELECT CLASS</h1>
                 <div class="input-group">
                     <select @bind="_selectedKlassenId" class="matrix-input matrix-select">
                         @foreach (var klasse in _klassen)
@@ -27,6 +24,18 @@
                             <option value="@klasse.Id">@klasse.Name</option>
                         }
                     </select>
+                </div>
+                <button class="matrix-button" @onclick="OnCommitClass">
+                    Bestätigen
+                </button>
+            </div>
+        }
+        else
+        {
+            <div class="login-box">
+                <h1 class="glitch" data-text="SYSTEM ACCESS">SYSTEM ACCESS</h1>
+                <div class="input-group">
+                    <InputText placeholder="Vorname" @bind-Value="userName" class="matrix-input"/>
                 </div>
                 <div class="on-screen-keyboard">
                     <div class="key-row">

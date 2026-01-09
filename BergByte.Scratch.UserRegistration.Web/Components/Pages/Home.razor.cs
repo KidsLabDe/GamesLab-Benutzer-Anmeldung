@@ -23,6 +23,7 @@ public partial class Home
     [Inject] private BrotherRasterService RasterService { get; set; } = null!;
     [Inject] private PrintQueueService PrintQueue { get; set; } = null!;
     [Inject] private IScratchClient ScratchClient { get; set; } = null!;
+    [Inject] private IClassSelectionService ClassSelectionService { get; set; } = null!;
 
     private IReadOnlyList<ScratchClass> _klassen = [];
     private string? _selectedKlassenId;
@@ -30,9 +31,17 @@ public partial class Home
     protected override async Task OnInitializedAsync()
     {
         _klassen = await ScratchClient.GetKlassenAsync();
-        _selectedKlassenId = _klassen.FirstOrDefault()?.Id;
+        _selectedKlassenId = ClassSelectionService.SelectedClass?.Id ?? _klassen.FirstOrDefault()?.Id;
     }
 
+    private void OnCommitClass()
+    {
+        var selectedClass = _klassen.FirstOrDefault(k => k.Id == _selectedKlassenId);
+        if (selectedClass != null)
+        {
+            ClassSelectionService.SelectClass(selectedClass);
+        }
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -46,6 +55,8 @@ public partial class Home
 
     private async Task OnSubmitAsync()
     {
+        var klassenId = ClassSelectionService.SelectedClass?.Id;
+
         if (string.IsNullOrWhiteSpace(userName))
         {
             _message = "VORNAME FEHLT";
@@ -56,7 +67,7 @@ public partial class Home
 
         try
         {
-            if (string.IsNullOrEmpty(_selectedKlassenId))
+            if (string.IsNullOrEmpty(klassenId))
             {
                 _message = "KLASSE FEHLT";
                 _isSuccess = false;
@@ -64,7 +75,7 @@ public partial class Home
                 return;
             }
 
-            var response = await ScratchClient.RegisterStudentAsync(_selectedKlassenId, userName);
+            var response = await ScratchClient.RegisterStudentAsync(klassenId, userName);
             if (response == null)
             {
                 _message = "REGISTRATION FAILED";
@@ -74,7 +85,7 @@ public partial class Home
             }
 
             var emojis = response.EmojiCode.EnumerateRunes().Select(r => r.ToString()).ToList();
-            var className = _klassen.FirstOrDefault(k => k.Id == _selectedKlassenId)?.Name ?? "Scratch";
+            var className = ClassSelectionService.SelectedClass?.Name ?? "Scratch";
 
             var pngBytes = LabelRenderer.CreateLabel(emojis: emojis, className: className);
             var nameplateBytes = LabelRenderer.CreateNameplate(userName);
