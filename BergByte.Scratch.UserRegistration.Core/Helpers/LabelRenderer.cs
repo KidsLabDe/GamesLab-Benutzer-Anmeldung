@@ -17,8 +17,8 @@ public static class LabelRenderer
     {
         // physical size → pixels
         // 61mm at 300 DPI = 720 dots (full width for Brother QL-570)
-        var width = MmToPx(61f); 
-        var height = MmToPx(35f);
+        var width = MmToPx(62f); // Brother QL-570 uses 62mm labels
+        var height = MmToPx(29f); // Standard 62mm x 29mm address labels
 
         // basic layout
         var margin = MmToPx(2f); // 2 mm outer margin
@@ -49,6 +49,7 @@ public static class LabelRenderer
         // Load an emoji-capable font. On Linux, "Noto Color Emoji" is standard.
         // If you are on a minimal environment, you might need to install it:
         // sudo apt install fonts-noto-color-emoji
+        // Note: For SKFontManager.Default.MatchCharacter to work, we might need a specific typeface
         using var emojiTypeface = SKTypeface.FromFamilyName("Noto Color Emoji");
         using var defaultTypeface = SKTypeface.Default;
 
@@ -57,26 +58,50 @@ public static class LabelRenderer
         float contentTop = margin;
         float fullHeight = height - 2 * margin;
 
-        // --- Row 1: Class Name (1/3 height) ---
-        float row1Height = fullHeight / 3f;
+        // --- Row 1: Class Name ---
+        float row1Height = fullHeight * 0.15f; // Even smaller class name
         var row1Rect = new SKRect(contentLeft, contentTop, contentRight, contentTop + row1Height);
-        canvas.DrawRect(row1Rect, borderPaint);
 
         textPaint.Typeface = defaultTypeface;
-        textPaint.TextSize = row1Height * 0.4f;
+        textPaint.TextSize = row1Height * 0.8f;
 
         DrawTextCentered(canvas, textPaint, $"Klasse: {className}", row1Rect);
 
-        // --- Row 2: Emojis (2/3 height) ---
-        float row2Height = fullHeight * 2f / 3f;
+        // --- Row 2: Emojis ---
+        float row2Height = fullHeight * 0.85f;
         var row2Rect = new SKRect(contentLeft, contentTop + row1Height, contentRight,
             contentTop + row1Height + row2Height);
-        canvas.DrawRect(row2Rect, borderPaint);
 
         textPaint.Typeface = emojiTypeface ?? defaultTypeface;
-        textPaint.TextSize = row2Height * 0.35f;
-
+        
         var emojiText = string.Join("", emojis);
+        
+        // Find best text size for emojis
+        // We start with a large size and scale down until it fits the width
+        float fontSize = row2Height * 1.2f; // Emojis can often be larger than the nominal font size height
+        textPaint.TextSize = fontSize;
+        
+        float textWidth = textPaint.MeasureText(emojiText);
+        float maxWidth = row2Rect.Width;
+
+        while (textWidth > maxWidth && fontSize > 10)
+        {
+            fontSize -= 2f;
+            textPaint.TextSize = fontSize;
+            textWidth = textPaint.MeasureText(emojiText);
+        }
+        
+        // Also ensure it doesn't exceed row height significantly
+        var metrics = textPaint.FontMetrics;
+        float textHeight = metrics.Descent - metrics.Ascent;
+        while (textHeight > row2Rect.Height && fontSize > 10)
+        {
+            fontSize -= 2f;
+            textPaint.TextSize = fontSize;
+            metrics = textPaint.FontMetrics;
+            textHeight = metrics.Descent - metrics.Ascent;
+        }
+
         DrawTextCentered(canvas, textPaint, emojiText, row2Rect);
 
         // encode to PNG
@@ -100,8 +125,8 @@ public static class LabelRenderer
     public static byte[] CreateNameplate(string name)
     {
         // 61mm at 300 DPI = 720 dots (full width for Brother QL-570)
-        var width = MmToPx(61f);
-        var height = MmToPx(35f);
+        var width = MmToPx(62f);
+        var height = MmToPx(29f);
         var margin = MmToPx(3f);
 
         using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Gray8, SKAlphaType.Opaque));
