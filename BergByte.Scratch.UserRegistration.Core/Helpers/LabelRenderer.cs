@@ -1,30 +1,85 @@
+using Microsoft.Extensions.Logging;
 using SkiaSharp;
 using Svg.Skia;
 
 namespace BergByte.Scratch.UserRegistration.Core.Helpers;
 
-public static class LabelRenderer
+public class LabelRenderer
 {
+    private readonly ILogger<LabelRenderer> _logger;
+
+    public LabelRenderer(ILogger<LabelRenderer> logger)
+    {
+        _logger = logger;
+    }
     private const float Dpi = 300f;
     private const float MmPerInch = 25.4f;
+
+    // Dithering algorithm constants for thermal printer optimization
+    /// <summary>
+    /// Upper threshold for highlight darkening. Values above this are considered pure white and left unchanged.
+    /// Thermal printers struggle with very light grays, so we keep pure white distinct.
+    /// </summary>
+    private const float HighlightDarkeningUpperThreshold = 0.999f;
+
+    /// <summary>
+    /// Lower threshold for highlight darkening. Values below this don't need adjustment.
+    /// This corresponds to mid-tones that already print well on thermal printers.
+    /// </summary>
+    private const float HighlightDarkeningLowerThreshold = 0.4f;
+
+    /// <summary>
+    /// Maximum darkening applied to highlights near white. Uses quadratic falloff for natural transition.
+    /// Higher values make light emojis more visible but may lose detail in bright areas.
+    /// </summary>
+    private const float HighlightDarkeningStrength = 0.2f;
+
+    /// <summary>
+    /// Threshold below which shadows are lightened to preserve detail.
+    /// Prevents dark emojis from becoming solid black blobs on thermal printers.
+    /// </summary>
+    private const float ShadowLighteningThreshold = 0.2f;
+
+    /// <summary>
+    /// Factor by which shadows are lightened. Values &gt; 1.0 brighten, &lt; 1.0 darken.
+    /// 1.5x was found to provide good detail retention for dark emojis like 🐙.
+    /// </summary>
+    private const float ShadowLighteningFactor = 1.5f;
 
     private static int MmToPx(float mm)
         => (int)MathF.Round(mm * Dpi / MmPerInch);
 
-    public static byte[] CreateLabel(
+    /// <summary>
+    /// Creates a thermal printer label with emoji icons and class name.
+    /// </summary>
+    /// <param name="emojis">List of emoji characters to display on the label.</param>
+    /// <param name="className">The class name to display at the top of the label.</param>
+    /// <returns>PNG image data as byte array, optimized for monochrome thermal printing with Floyd-Steinberg dithering.</returns>
+    public byte[] CreateLabel(
         IReadOnlyList<string> emojis,
         string className)
     {
-        // physical size → pixels
-        // 61mm at 300 DPI = 720 dots (full width for Brother QL-570)
-        var width = MmToPx(62f); // Brother QL-570 uses 62mm labels
-        var height = MmToPx(29f); // Standard 62mm x 29mm address labels
+        _logger.LogDebug("Creating label for class '{ClassName}' with {EmojiCount} emojis", className, emojis.Count);
 
-        // basic layout
-        var margin = MmToPx(2f); // 2 mm outer margin
-        var strokeWidth = 2f;
+        if (emojis == null || emojis.Count == 0)
+        {
+            _logger.LogWarning("CreateLabel called with empty or null emoji list for class '{ClassName}'", className);
+        }
 
-        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Gray8, SKAlphaType.Opaque));
+        try
+        {
+            // physical size → pixels
+            // 61mm at 300 DPI = 720 dots (full width for Brother QL-570)
+            var width = MmToPx(62f); // Brother QL-570 uses 62mm labels
+            var height = MmToPx(29f); // Standard 62mm x 29mm address labels
+
+            _logger.LogTrace("Label dimensions: {Width}x{Height}px at {Dpi} DPI", width, height, Dpi);
+
+            // basic layout
+            var margin = MmToPx(2f); // 2 mm outer margin
+            var strokeWidth = 2f;
+
+        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
         var canvas = surface.Canvas;
 
         // background: white
@@ -46,12 +101,21 @@ public static class LabelRenderer
             SubpixelText = true
         };
 
-        // Load an emoji-capable font. On Linux, "Noto Color Emoji" is standard.
-        // If you are on a minimal environment, you might need to install it:
-        // sudo apt install fonts-noto-color-emoji
-        // Note: For SKFontManager.Default.MatchCharacter to work, we might need a specific typeface
-        using var emojiTypeface = SKTypeface.FromFamilyName("Noto Color Emoji");
-        using var defaultTypeface = SKTypeface.Default;
+            // Load an emoji-capable font. On Linux, "Noto Color Emoji" is standard.
+            // If you are on a minimal environment, you might need to install it:
+            // sudo apt install fonts-noto-color-emoji
+            // Note: For SKFontManager.Default.MatchCharacter to work, we might need a specific typeface
+            using var emojiTypeface = SKTypeface.FromFamilyName("Noto Color Emoji");
+            using var defaultTypeface = SKTypeface.Default;
+
+            if (emojiTypeface == null)
+            {
+                _logger.LogWarning("Noto Color Emoji font not found. Emojis may not render correctly. Install with: sudo apt install fonts-noto-color-emoji");
+            }
+            else
+            {
+                _logger.LogTrace("Using emoji font: {FontFamily}", emojiTypeface.FamilyName);
+            }
 
         float contentLeft = margin;
         float contentRight = width - margin;
@@ -72,64 +136,276 @@ public static class LabelRenderer
         var row2Rect = new SKRect(contentLeft, contentTop + row1Height, contentRight,
             contentTop + row1Height + row2Height);
 
-        textPaint.Typeface = emojiTypeface ?? defaultTypeface;
-        
-        var emojiText = string.Join("", emojis);
-        
-        // Find best text size for emojis
-        // We start with a large size and scale down until it fits the width
-        float fontSize = row2Height * 1.2f; // Emojis can often be larger than the nominal font size height
-        textPaint.TextSize = fontSize;
-        
-        float textWidth = textPaint.MeasureText(emojiText);
-        float maxWidth = row2Rect.Width;
+            textPaint.Typeface = emojiTypeface ?? defaultTypeface;
 
-        while (textWidth > maxWidth && fontSize > 10)
-        {
-            fontSize -= 2f;
+            var emojiText = string.Join("", emojis);
+            _logger.LogTrace("Rendering emoji text: {EmojiText}", emojiText);
+
+            // Find best text size for emojis
+            // We start with a large size and scale down until it fits the width
+            float fontSize = row2Height * 1.2f; // Emojis can often be larger than the nominal font size height
             textPaint.TextSize = fontSize;
-            textWidth = textPaint.MeasureText(emojiText);
+
+            float textWidth = textPaint.MeasureText(emojiText);
+            float maxWidth = row2Rect.Width;
+
+            while (textWidth > maxWidth && fontSize > 10)
+            {
+                fontSize -= 2f;
+                textPaint.TextSize = fontSize;
+                textWidth = textPaint.MeasureText(emojiText);
+            }
+
+            // Also ensure it doesn't exceed row height significantly
+            var metrics = textPaint.FontMetrics;
+            float textHeight = metrics.Descent - metrics.Ascent;
+            while (textHeight > row2Rect.Height && fontSize > 10)
+            {
+                fontSize -= 2f;
+                textPaint.TextSize = fontSize;
+                metrics = textPaint.FontMetrics;
+                textHeight = metrics.Descent - metrics.Ascent;
+            }
+
+            _logger.LogTrace("Final emoji font size: {FontSize}px", fontSize);
+
+            DrawTextCentered(canvas, textPaint, emojiText, row2Rect);
+
+            // --- Apply Halftoning (Floyd-Steinberg Dithering) ---
+            _logger.LogDebug("Applying Floyd-Steinberg dithering for thermal printer optimization");
+            using var snapshot = surface.Snapshot();
+            using var ditheredBitmap = ApplyFloydSteinbergDithering(snapshot);
+
+            // encode to PNG
+            _logger.LogTrace("Encoding label to PNG format");
+            using var data = ditheredBitmap.Encode(SKEncodedImageFormat.Png, 100);
+            var result = data.ToArray();
+
+            _logger.LogDebug("Label created successfully. Size: {SizeBytes} bytes", result.Length);
+            return result;
         }
-        
-        // Also ensure it doesn't exceed row height significantly
-        var metrics = textPaint.FontMetrics;
-        float textHeight = metrics.Descent - metrics.Ascent;
-        while (textHeight > row2Rect.Height && fontSize > 10)
+        catch (Exception ex)
         {
-            fontSize -= 2f;
-            textPaint.TextSize = fontSize;
-            metrics = textPaint.FontMetrics;
-            textHeight = metrics.Descent - metrics.Ascent;
+            _logger.LogError(ex, "Failed to create label for class '{ClassName}' with {EmojiCount} emojis", className, emojis?.Count ?? 0);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Applies Floyd-Steinberg dithering algorithm to convert color images to monochrome for thermal printing.
+    /// Includes thermal printer optimizations: darkens highlights and lightens shadows for better emoji visibility.
+    /// </summary>
+    /// <param name="image">The source image to dither.</param>
+    /// <returns>A new grayscale bitmap with dithering applied. Caller is responsible for disposing.</returns>
+    /// <remarks>
+    /// This method uses unsafe code for performance. It performs two passes:
+    /// 1. Converts to grayscale with contrast adjustments optimized for thermal printers
+    /// 2. Applies Floyd-Steinberg error diffusion for halftoning
+    /// </remarks>
+    internal SKBitmap ApplyFloydSteinbergDithering(SKImage image)
+    {
+        _logger.LogTrace("Starting Floyd-Steinberg dithering on {Width}x{Height} image", image.Width, image.Height);
+
+        try
+        {
+            using var sourceBitmap = SKBitmap.FromImage(image);
+            var width = sourceBitmap.Width;
+            var height = sourceBitmap.Height;
+
+            // Ensure we are working with Bgra8888 for the source
+            SKBitmap workingBitmap;
+            if (sourceBitmap.ColorType != SKColorType.Bgra8888)
+            {
+                _logger.LogTrace("Converting source bitmap from {SourceColorType} to Bgra8888", sourceBitmap.ColorType);
+                workingBitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+                sourceBitmap.CopyTo(workingBitmap);
+            }
+            else
+            {
+                // Create a copy to avoid modifying the source
+                workingBitmap = sourceBitmap.Copy();
+            }
+
+            // Create a Gray8 bitmap for the dithering result
+            var grayBitmap = new SKBitmap(width, height, SKColorType.Gray8, SKAlphaType.Opaque);
+            _logger.LogTrace("Converting to grayscale with thermal printer contrast adjustments");
+
+        // Manually convert to grayscale with luminance formula and alpha blending (assume white background)
+        // We apply a non-linear mapping (S-curve) to improve contrast in both dark and light areas.
+        // This helps dark emojis like 🐙 keep their detail and light emojis like 🍦 remain visible.
+
+        unsafe
+        {
+            byte* srcPtr = (byte*)workingBitmap.GetPixels().ToPointer();
+            byte* dstPtr = (byte*)grayBitmap.GetPixels().ToPointer();
+            int srcRowBytes = workingBitmap.RowBytes;
+            int dstRowBytes = grayBitmap.RowBytes;
+
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    // Bgra8888
+                    byte* pixel = srcPtr + (y * srcRowBytes) + (x * 4);
+                    byte b = pixel[0];
+                    byte g = pixel[1];
+                    byte r = pixel[2];
+                    byte a = pixel[3];
+
+                    // Alpha blend with white background
+                    float alpha = a / 255f;
+                    float rb = r * alpha + 255 * (1 - alpha);
+                    float gb = g * alpha + 255 * (1 - alpha);
+                    float bb = b * alpha + 255 * (1 - alpha);
+
+                    // Standard luminance formula
+                    float grayValue = 0.299f * rb + 0.587f * gb + 0.114f * bb;
+                    
+                    // Normalize to 0.0 - 1.0
+                    float n = grayValue / 255f;
+
+                    // Apply mapping curve to improve visibility on thermal printer
+                    if (n < HighlightDarkeningUpperThreshold && n > HighlightDarkeningLowerThreshold)
+                    {
+                        // Darken highlights to ensure they produce visible dots on thermal printer.
+                        // Uses quadratic falloff: darkening is most aggressive near white
+                        // and tapers off to zero at the lower threshold.
+
+                        // Calculate distance from lower threshold (0.0 at threshold, 1.0 at white)
+                        float dist = (n - HighlightDarkeningLowerThreshold) / (HighlightDarkeningUpperThreshold - HighlightDarkeningLowerThreshold);
+
+                        // Apply quadratic curve for smooth, natural transition
+                        float adjustment = HighlightDarkeningStrength * dist * dist;
+                        n = n - adjustment;
+                    }
+                    else if (n < ShadowLighteningThreshold)
+                    {
+                        // Lighten shadows to preserve detail and prevent solid black areas
+                        n = n * ShadowLighteningFactor;
+                    }
+
+                    // Re-scale and clamp
+                    grayValue = n * 255f;
+                    
+                    if (grayValue > 255) grayValue = 255;
+                    if (grayValue < 0) grayValue = 0;
+
+                    dstPtr[y * dstRowBytes + x] = (byte)grayValue;
+                }
+            }
         }
 
-        DrawTextCentered(canvas, textPaint, emojiText, row2Rect);
+            // Dispose of the working bitmap now that we've converted to grayscale
+            workingBitmap.Dispose();
 
-        // encode to PNG
-        using var image = surface.Snapshot();
-        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
-        return data.ToArray();
+            // Apply Floyd-Steinberg dithering to the grayscale bitmap
+            _logger.LogTrace("Applying error diffusion dithering");
+            IntPtr pixels = grayBitmap.GetPixels();
+            int rowBytes = grayBitmap.RowBytes;
+
+        unsafe
+        {
+            byte* ptr = (byte*)pixels.ToPointer();
+
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int offset = y * rowBytes + x;
+                    int oldPixel = ptr[offset];
+                    int newPixel = oldPixel < 128 ? 0 : 255;
+                    ptr[offset] = (byte)newPixel;
+
+                    int error = oldPixel - newPixel;
+
+                    // Distribute error
+                    if (x + 1 < width)
+                    {
+                        int nextOffset = y * rowBytes + (x + 1);
+                        ptr[nextOffset] = Clamp(ptr[nextOffset] + (error * 7 / 16));
+                    }
+
+                    if (y + 1 < height)
+                    {
+                        if (x > 0)
+                        {
+                            int belowLeftOffset = (y + 1) * rowBytes + (x - 1);
+                            ptr[belowLeftOffset] = Clamp(ptr[belowLeftOffset] + (error * 3 / 16));
+                        }
+
+                        int belowOffset = (y + 1) * rowBytes + x;
+                        ptr[belowOffset] = Clamp(ptr[belowOffset] + (error * 5 / 16));
+
+                        if (x + 1 < width)
+                        {
+                            int belowRightOffset = (y + 1) * rowBytes + (x + 1);
+                            ptr[belowRightOffset] = Clamp(ptr[belowRightOffset] + (error * 1 / 16));
+                        }
+                    }
+                }
+                }
+            }
+
+            _logger.LogTrace("Dithering completed successfully");
+            return grayBitmap;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to apply Floyd-Steinberg dithering to {Width}x{Height} image", image.Width, image.Height);
+            throw;
+        }
+    }
+
+    private static byte Clamp(int value)
+    {
+        if (value < 0) return 0;
+        if (value > 255) return 255;
+        return (byte)value;
     }
 
     private static void DrawTextCentered(SKCanvas canvas, SKPaint paint, string text, SKRect containerRect)
     {
-        var textWidth = paint.MeasureText(text);
+        var trimmedText = text.TrimEnd('\uFE0F');
+        var textWidth = paint.MeasureText(trimmedText);
         var fontMetrics = paint.FontMetrics;
         var textHeight = fontMetrics.Descent - fontMetrics.Ascent;
 
         var x = containerRect.Left + (containerRect.Width - textWidth) / 2f;
         var y = containerRect.Top + (containerRect.Height + textHeight) / 2f - fontMetrics.Descent;
 
-        canvas.DrawText(text, x, y, paint);
+        canvas.DrawText(trimmedText, x, y, paint);
     }
 
-    public static byte[] CreateNameplate(string name)
+    /// <summary>
+    /// Creates a decorative nameplate label for thermal printing.
+    /// </summary>
+    /// <param name="name">The name to display on the nameplate. Long names are automatically wrapped or scaled.</param>
+    /// <returns>PNG image data as byte array, optimized for monochrome thermal printing with Floyd-Steinberg dithering.</returns>
+    /// <remarks>
+    /// The nameplate features a rounded double border and includes the KidsLab logo in the bottom-right corner.
+    /// Text is automatically sized and wrapped to fit within the label dimensions.
+    /// </remarks>
+    public byte[] CreateNameplate(string name)
     {
-        // 61mm at 300 DPI = 720 dots (full width for Brother QL-570)
-        var width = MmToPx(62f);
-        var height = MmToPx(29f);
-        var margin = MmToPx(3f);
+        _logger.LogDebug("Creating nameplate for '{Name}'", name);
 
-        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Gray8, SKAlphaType.Opaque));
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            _logger.LogWarning("CreateNameplate called with null or empty name");
+        }
+
+        try
+        {
+            // 61mm at 300 DPI = 720 dots (full width for Brother QL-570)
+            var width = MmToPx(62f);
+            var height = MmToPx(29f);
+            var margin = MmToPx(3f);
+
+            _logger.LogTrace("Nameplate dimensions: {Width}x{Height}px", width, height);
+
+            _logger.LogTrace("Nameplate dimensions: {Width}x{Height}px", width, height);
+
+        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
         var canvas = surface.Canvas;
         canvas.Clear(SKColors.White);
 
@@ -239,36 +515,57 @@ public static class LabelRenderer
             }
         }
 
-        // Draw Logo (Bottom Right)
-        try
-        {
-            using var svg = new SKSvg();
-            using (var stream = StreamHelper.GenerateStreamFromString(Svgs.KidsLab))
-                svg.Load(stream);
-
-            if (svg.Picture != null)
+            // Draw Logo (Bottom Right)
+            try
             {
-                var logoHeight = height * 0.25f;
-                var scale = logoHeight / svg.Picture.CullRect.Height;
+                _logger.LogTrace("Loading KidsLab logo");
+                using var svg = new SKSvg();
+                using (var stream = StreamHelper.GenerateStreamFromString(Svgs.KidsLab))
+                    svg.Load(stream);
 
-                var matrix = SKMatrix.CreateScale(scale, scale);
+                if (svg.Picture != null)
+                {
+                    var logoHeight = height * 0.25f;
+                    var scale = logoHeight / svg.Picture.CullRect.Height;
 
-                // Position: Bottom Right with some padding relative to border
-                var transX = width - margin - (svg.Picture.CullRect.Width * scale) - 15;
-                var transY = height - margin - logoHeight - 10;
+                    var matrix = SKMatrix.CreateScale(scale, scale);
 
-                matrix = matrix.PostConcat(SKMatrix.CreateTranslation(transX, transY));
+                    // Position: Bottom Right with some padding relative to border
+                    var transX = width - margin - (svg.Picture.CullRect.Width * scale) - 15;
+                    var transY = height - margin - logoHeight - 10;
 
-                canvas.DrawPicture(svg.Picture, matrix);
+                    matrix = matrix.PostConcat(SKMatrix.CreateTranslation(transX, transY));
+
+                    canvas.DrawPicture(svg.Picture, matrix);
+                    _logger.LogTrace("Logo rendered successfully");
+                }
+                else
+                {
+                    _logger.LogWarning("SVG picture was null after loading");
+                }
             }
-        }
-        catch (Exception e)
-        {
-            Console.WriteLine($"Failed to load logo: {e.Message}");
-        }
+            catch (Exception e)
+            {
+                _logger.LogError(e, "Failed to load and render KidsLab logo");
+            }
 
-        using var image = surface.Snapshot();
-        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
-        return data.ToArray();
+            // --- Apply Halftoning (Floyd-Steinberg Dithering) ---
+            _logger.LogDebug("Applying Floyd-Steinberg dithering to nameplate");
+            using var snapshot = surface.Snapshot();
+            using var ditheredBitmap = ApplyFloydSteinbergDithering(snapshot);
+
+            // encode to PNG
+            _logger.LogTrace("Encoding nameplate to PNG format");
+            using var data = ditheredBitmap.Encode(SKEncodedImageFormat.Png, 100);
+            var result = data.ToArray();
+
+            _logger.LogDebug("Nameplate created successfully for '{Name}'. Size: {SizeBytes} bytes", name, result.Length);
+            return result;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to create nameplate for '{Name}'", name);
+            throw;
+        }
     }
 }

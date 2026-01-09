@@ -9,6 +9,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 COPY ["BergByte.Scratch.UserRegistration.Web/BergByte.Scratch.UserRegistration.Web.csproj", "BergByte.Scratch.UserRegistration.Web/"]
+COPY ["BergByte.Scratch.UserRegistration.Core/BergByte.Scratch.UserRegistration.Core.csproj", "BergByte.Scratch.UserRegistration.Core/"]
 RUN dotnet restore "BergByte.Scratch.UserRegistration.Web/BergByte.Scratch.UserRegistration.Web.csproj"
 COPY . .
 WORKDIR "/src/BergByte.Scratch.UserRegistration.Web"

@@ -58,22 +58,20 @@ This ensures the device is automatically accessible whenever it's plugged in.
 
 ## 🚀 Production Publishing
 
+The container is available at [GitHub Packages](https://github.com/KidsLabDe/GamesLab-Benutzer-Anmeldung/pkgs/container/gameslab-benutzer-anmeldung).
+
 Single container workflow for raw USB printing (no additional services required):
 
-**Build the image**
-```bash
-docker build -t bergbyte-scratch-userregistration .
-```
 **Run with docker**
 ```bash
 docker run --rm \
     -p 8080:8080 \
     --device /dev/usb/lp0:/dev/usb/lp0:rwm \
-    bergbyte-scratch-userregistration
+    ghcr.io/kidslabde/gameslab-benutzer-anmeldung:master
 ```
 *Note: The `:rwm` flag grants read, write, and mknod permissions to the device.*
 
-**Run with docker compose**
+**Build and run with docker compose**
 ```bash
 docker compose up --build -d
 ```
