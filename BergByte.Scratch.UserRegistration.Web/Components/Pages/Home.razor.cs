@@ -24,6 +24,7 @@ public partial class Home
     [Inject] private PrintQueueService PrintQueue { get; set; } = null!;
     [Inject] private IScratchClient ScratchClient { get; set; } = null!;
     [Inject] private IClassSelectionService ClassSelectionService { get; set; } = null!;
+    [Inject] private LabelRenderer LabelRenderer { get; set; } = null!;
 
     private IReadOnlyList<ScratchClass> _klassen = [];
     private string? _selectedKlassenId;
@@ -87,6 +88,7 @@ public partial class Home
             var emojis = response.EmojiCode.EnumerateRunes().Select(r => r.ToString()).ToList();
             var className = ClassSelectionService.SelectedClass?.Name ?? "Scratch";
 
+            Logger.LogDebug("Creating labels for user '{UserName}' with {EmojiCount} emojis", userName, emojis.Count);
             var pngBytes = LabelRenderer.CreateLabel(emojis: emojis, className: className);
             var nameplateBytes = LabelRenderer.CreateNameplate(userName);
 

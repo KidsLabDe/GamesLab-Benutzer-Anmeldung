@@ -1,3 +1,4 @@
+using BergByte.Scratch.UserRegistration.Core.Helpers;
 using BergByte.Scratch.UserRegistration.Core.Services;
 using BergByte.Scratch.UserRegistration.Web.Components;
 using BergByte.Scratch.UserRegistration.Web.Services;
@@ -12,6 +13,7 @@ builder.Services.AddScoped<BrotherRasterService>();
 builder.Services.AddSingleton<PrintQueueService>();
 builder.Services.AddSingleton<IClassSelectionService, ClassSelectionService>();
 builder.Services.AddHttpClient<IScratchClient, ScratchClient>();
+builder.Services.AddSingleton<LabelRenderer>();
 
 var app = builder.Build();
 

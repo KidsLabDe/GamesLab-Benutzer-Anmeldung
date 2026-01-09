@@ -1,31 +1,83 @@
+using Microsoft.Extensions.Logging;
 using SkiaSharp;
 
 namespace BergByte.Scratch.UserRegistration.Core.Helpers;
 
-public static class LabelTestUtility
+/// <summary>
+/// Utility class for generating test images to verify emoji rendering and dithering quality.
+/// </summary>
+public class LabelTestUtility
 {
-    public static void GenerateEmojiTestImage(string outputPath = "emoji_test.png")
+    private readonly ILogger<LabelTestUtility> _logger;
+    private readonly LabelRenderer _labelRenderer;
+
+    public LabelTestUtility(ILogger<LabelTestUtility> logger, LabelRenderer labelRenderer)
     {
-        var emojis = new List<string>
+        _logger = logger;
+        _labelRenderer = labelRenderer;
+    }
+    /// <summary>
+    /// Generates test images showing emoji rendering with thermal printer dithering.
+    /// Creates both a standard label and a high-resolution 5x5 grid for quality inspection.
+    /// </summary>
+    /// <param name="outputPath">Path where the standard label test image will be saved. Defaults to "emoji_test.png".</param>
+    /// <remarks>
+    /// Also generates "emoji_grid_test.png" in the same directory for detailed inspection of dithering quality.
+    /// </remarks>
+    public void GenerateEmojiTestImage(string outputPath = "emoji_test.png")
+    {
+        _logger.LogInformation("Starting emoji test image generation");
+
+        try
         {
-            "😀", "🐢", "🐙", "🐵", "🦄", "🍕", "💩", "🚀", "🌈", "🎮", 
-            "⚽", "🍦", "🦖", "🎸", "🌟", "🐱", "🐶", "🍎", "🎂", "🚗", 
-            "✈️", "🏠", "🌺", "🦋", "🎈"
-        };
+            var emojis = new List<string>
+            {
+                "😀", "🐢", "🐙", "🐵", "🦄", "🍕", "💩", "🚀", "🌈", "🎮",
+                "⚽", "🍦", "🦖", "🎸", "🌟", "🐱", "🐶", "🍎", "🎂", "🚗",
+                "✈️", "🏠", "🌺", "🦋", "🎈"
+            };
 
-        // Create a standard label first
-        var labelData = LabelRenderer.CreateLabel(emojis, "All Emojis");
-        File.WriteAllBytes(outputPath, labelData);
-        Console.WriteLine($"Standard emoji label generated: {outputPath}");
+            _logger.LogDebug("Test will use {EmojiCount} emojis", emojis.Count);
 
-        // Also create a large grid for easier inspection
-        var gridOutputPath = "emoji_grid_test.png";
-        var gridData = CreateEmojiGrid(emojis);
-        File.WriteAllBytes(gridOutputPath, gridData);
-        Console.WriteLine($"Emoji grid test generated: {gridOutputPath}");
+            if (emojis.Count == 0)
+            {
+                _logger.LogWarning("No emojis provided for test image generation");
+                return;
+            }
+
+            // Create a standard label first
+            _logger.LogDebug("Creating standard label with all emojis");
+            var labelData = _labelRenderer.CreateLabel(emojis, "All Emojis");
+            File.WriteAllBytes(outputPath, labelData);
+            _logger.LogInformation("Standard emoji label generated: {OutputPath} ({SizeBytes} bytes)", outputPath, labelData.Length);
+
+            // Also create a large grid for easier inspection
+            var gridOutputPath = "emoji_grid_test.png";
+            _logger.LogDebug("Creating high-resolution emoji grid");
+            var gridData = CreateEmojiGrid(emojis);
+            File.WriteAllBytes(gridOutputPath, gridData);
+            _logger.LogInformation("Emoji grid test generated: {OutputPath} ({SizeBytes} bytes)", gridOutputPath, gridData.Length);
+
+            _logger.LogInformation("Emoji test image generation completed successfully");
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            _logger.LogError(ex, "Permission denied writing to '{OutputPath}'", outputPath);
+            throw;
+        }
+        catch (IOException ex)
+        {
+            _logger.LogError(ex, "IO error writing test images");
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Failed to generate emoji test images");
+            throw;
+        }
     }
 
-    private static byte[] CreateEmojiGrid(List<string> emojis)
+    private byte[] CreateEmojiGrid(List<string> emojis)
     {
         // 5x5 grid
         int columns = 5;
@@ -61,24 +113,13 @@ public static class LabelTestUtility
             canvas.DrawText(emoji, x, y, textPaint);
         }
 
-        // Apply the same dithering logic from LabelRenderer
-        // We need to use reflection or just copy-paste if it's private, 
-        // but wait, ApplyFloydSteinbergDithering is private in LabelRenderer.
-        // Let's make it internal or call it via a wrapper.
-        
-        // For now, I'll use a hacky way: call CreateLabel with just one emoji and see? 
-        // No, I'll just make ApplyFloydSteinbergDithering internal.
-        
-        // Actually, I'll just use the CreateLabel output for now, 
-        // but if I want a grid, I need to expose the dithering.
-        
         return EncodeDithered(surface);
     }
 
-    private static byte[] EncodeDithered(SKSurface surface)
+    private byte[] EncodeDithered(SKSurface surface)
     {
         using var snapshot = surface.Snapshot();
-        using var dithered = LabelRenderer.ApplyFloydSteinbergDithering(snapshot);
+        using var dithered = _labelRenderer.ApplyFloydSteinbergDithering(snapshot);
         using var data = dithered.Encode(SKEncodedImageFormat.Png, 100);
         return data.ToArray();
     }
