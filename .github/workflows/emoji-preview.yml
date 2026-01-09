@@ -11,9 +11,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          fetch-depth: 0
       
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
@@ -36,6 +39,19 @@ jobs:
             emoji_test.png
             emoji_grid_test.png
             
+      - name: Commit and Push Previews
+        if: github.event_name == 'pull_request'
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add emoji_test.png emoji_grid_test.png
+          if git diff --staged --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "chore: update emoji previews for ${{ github.event.pull_request.head.sha }} [skip ci]"
+            git push origin HEAD:${{ github.event.pull_request.head.ref }}
+          fi
+
       - name: Comment PR
         if: github.event_name == 'pull_request'
         uses: thollander/actions-comment-pull-request@v2
@@ -43,9 +59,13 @@ jobs:
           message: |
             ### 🎨 Emoji Rendering Preview
             Monochrome thermal label previews have been generated for this commit.
-            
-            You can find the generated images in the **Artifacts** section of the [Actions run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}).
-            
+
+            | Standard Label | High-Res Grid |
+            | :---: | :---: |
+            | ![Standard Label](${{ github.server_url }}/${{ github.repository }}/raw/${{ github.event.pull_request.head.ref }}/emoji_test.png) | ![High-Res Grid](${{ github.server_url }}/${{ github.repository }}/raw/${{ github.event.pull_request.head.ref }}/emoji_grid_test.png) |
+
             - **`emoji_test.png`**: Standard label size (62x29mm).
             - **`emoji_grid_test.png`**: High-resolution 5x5 grid for inspecting dithering quality.
+            
+            *Note: If images don't appear immediately, they might still be uploading or the cache is refreshing.*
           comment_tag: emoji-preview-comment
