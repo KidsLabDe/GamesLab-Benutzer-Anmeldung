@@ -1,4 +1,3 @@
-using System.Threading;
 using Microsoft.Extensions.Logging;
 
 namespace BergByte.Scratch.UserRegistration.Core.Services;

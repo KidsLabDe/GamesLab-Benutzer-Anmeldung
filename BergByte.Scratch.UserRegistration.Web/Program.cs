@@ -12,6 +12,7 @@ builder.Services.AddRazorComponents()
 builder.Services.AddScoped<BrotherRasterService>();
 builder.Services.AddSingleton<PrintQueueService>();
 builder.Services.AddSingleton<IClassSelectionService, ClassSelectionService>();
+builder.Services.AddHostedService<ClassCleanupBackgroundService>();
 builder.Services.AddHttpClient<IScratchClient, ScratchClient>();
 builder.Services.AddSingleton<LabelRenderer>();
 builder.Services.AddSingleton<IProfanityFilter, ProfanityFilter>();

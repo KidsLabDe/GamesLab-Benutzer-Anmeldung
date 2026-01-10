@@ -1,4 +1,5 @@
 using BergByte.Scratch.UserRegistration.Core.Helpers;
+using BergByte.Scratch.UserRegistration.Core.Models;
 using BergByte.Scratch.UserRegistration.Core.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;

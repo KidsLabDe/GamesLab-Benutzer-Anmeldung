@@ -1,8 +1,7 @@
 using System.Text.Json.Serialization;
+using BergByte.Scratch.UserRegistration.Core.Models;
 
 namespace BergByte.Scratch.UserRegistration.Web.Services;
-
-public record ScratchClass(string Id, string Name, IReadOnlyList<string> Lehrer);
 
 public class StudentRegistrationResponse
 {
