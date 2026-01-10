@@ -1,6 +1,5 @@
 using BergByte.Scratch.UserRegistration.Core.Services.PrintServer;
 using Microsoft.Extensions.Logging;
-using SkiaSharp;
 
 namespace BergByte.Scratch.UserRegistration.Core.Services;
 
@@ -98,88 +97,6 @@ public class BrotherRasterService
         {
             _logger.LogError(ex, "Failed to talk directly to printer.");
         }
-    }
-
-    public byte[] ConvertPngToRaster(string imagePath)
-    {
-        using var originalStream = File.OpenRead(imagePath);
-        using var originalBitmap = SKBitmap.Decode(originalStream);
-
-        // Brother QL-560 Specs for 62mm tape (Infinite Length)
-        // 62mm tape usually has a printable area of roughly 720 dots width at 300 DPI.
-        const int PrinterWidthDots = 720;
-
-        // 1. Resize if necessary (Scaling to fit width, maintaining aspect ratio)
-        var targetHeight = (int)((float)originalBitmap.Height / originalBitmap.Width * PrinterWidthDots);
-        using var resizedBitmap =
-            originalBitmap.Resize(new SKImageInfo(PrinterWidthDots, targetHeight), SKFilterQuality.High);
-
-        var commands = new List<byte>();
-
-        // --- HEADER COMMANDS ---
-
-        // Invalidate (Clear buffer)
-        commands.AddRange(Enumerable.Repeat((byte)0x00, 200));
-        // Initialize (@)
-        commands.AddRange(new byte[] { 0x1B, 0x40 });
-        // Switch to Raster Mode (ESC i a 1)
-        commands.AddRange(new byte[] { 0x1B, 0x69, 0x61, 0x01 });
-        // Set Media Status (ESC i z ...) - Assuming 62mm Continuous Tape
-        // Flags: 0x84 (Format View), Type: 0x0A (Continuous), Width: 62mm, Length: 0
-        commands.AddRange(new byte[] { 0x1B, 0x69, 0x7A, 0x84, 0x0A, 62, 0, 0, 0, 0, 0, 0, 0, 0 });
-        // Set Page Number (Optional, useful for multi-page jobs)
-        commands.AddRange(new byte[] { 0x1B, 0x69, 0x64, 0x01, 0x00 });
-
-        // --- RASTER DATA GENERATION ---
-
-        // Iterate through every row of pixels
-        for (int y = 0; y < resizedBitmap.Height; y++)
-        {
-            // The 'g' command expects: [0x67] [0x00] [LengthByte] [Data...]
-            // For 720 dots, we need 720 / 8 = 90 bytes.
-            const int bytesPerLine = PrinterWidthDots / 8;
-
-            var lineBuffer = new byte[bytesPerLine];
-
-            for (int x = 0; x < PrinterWidthDots; x++)
-            {
-                // Get pixel color (Mirror horizontally)
-                var color = resizedBitmap.GetPixel(PrinterWidthDots - 1 - x, y);
-
-                // Determine if pixel is "Black" (Printed) or "White" (Empty).
-                // Simple thresholding: if brightness < 128, it's black.
-                // Note: Brother printers = 1 is High Energy (Black), 0 is Low Energy (White)
-                // BUT logic often flips depending on the specific command set version. 
-                // Usually: 1 bit = DOT ON (Black).
-                bool isBlack = (color.Red + color.Green + color.Blue) / 3 < 128;
-
-                if (isBlack)
-                {
-                    // Calculate byte index and bit position
-                    int byteIndex = x / 8;
-                    int bitIndex = 7 - (x % 8); // MSB first
-
-                    // Set the bit
-                    lineBuffer[byteIndex] |= (byte)(1 << bitIndex);
-                }
-            }
-
-            // Write the Raster Command for this line
-            commands.Add(0x67); // 'g'
-            commands.Add(0x00); // Zero
-            commands.Add((byte)bytesPerLine); // Length of data (90)
-            commands.AddRange(lineBuffer); // The actual pixel data
-        }
-
-        // --- FOOTER COMMANDS ---
-
-        // Form Feed (Print the buffer)
-        commands.Add(0x0C);
-
-        // Cut (Optional, ESC i M) - Autocut
-        // commands.AddRange(new byte[] { 0x1B, 0x69, 0x4D });
-
-        return commands.ToArray();
     }
 
     public async Task PrintImageDirectAsync(string imagePath)

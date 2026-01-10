@@ -12,6 +12,7 @@ public class LabelRenderer
     {
         _logger = logger;
     }
+
     private const float Dpi = 300f;
     private const float MmPerInch = 25.4f;
 
@@ -79,27 +80,28 @@ public class LabelRenderer
             var margin = MmToPx(2f); // 2 mm outer margin
             var strokeWidth = 2f;
 
-        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
-        var canvas = surface.Canvas;
+            using var surface =
+                SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
+            var canvas = surface.Canvas;
 
-        // background: white
-        canvas.Clear(SKColors.White);
+            // background: white
+            canvas.Clear(SKColors.White);
 
-        using var borderPaint = new SKPaint
-        {
-            Color = SKColors.Black,
-            Style = SKPaintStyle.Stroke,
-            StrokeWidth = strokeWidth,
-            IsAntialias = true
-        };
+            using var borderPaint = new SKPaint
+            {
+                Color = SKColors.Black,
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = strokeWidth,
+                IsAntialias = true
+            };
 
-        using var textPaint = new SKPaint
-        {
-            Color = SKColors.Black,
-            IsAntialias = true,
-            TextAlign = SKTextAlign.Left,
-            SubpixelText = true
-        };
+            using var textPaint = new SKPaint
+            {
+                Color = SKColors.Black,
+                IsAntialias = true,
+                TextAlign = SKTextAlign.Left,
+                SubpixelText = true
+            };
 
             // Load an emoji-capable font. On Linux, "Noto Color Emoji" is standard.
             // If you are on a minimal environment, you might need to install it:
@@ -110,31 +112,32 @@ public class LabelRenderer
 
             if (emojiTypeface == null)
             {
-                _logger.LogWarning("Noto Color Emoji font not found. Emojis may not render correctly. Install with: sudo apt install fonts-noto-color-emoji");
+                _logger.LogWarning(
+                    "Noto Color Emoji font not found. Emojis may not render correctly. Install with: sudo apt install fonts-noto-color-emoji");
             }
             else
             {
                 _logger.LogTrace("Using emoji font: {FontFamily}", emojiTypeface.FamilyName);
             }
 
-        float contentLeft = margin;
-        float contentRight = width - margin;
-        float contentTop = margin;
-        float fullHeight = height - 2 * margin;
+            float contentLeft = margin;
+            float contentRight = width - margin;
+            float contentTop = margin;
+            float fullHeight = height - 2 * margin;
 
-        // --- Row 1: Class Name ---
-        float row1Height = fullHeight * 0.15f; // Even smaller class name
-        var row1Rect = new SKRect(contentLeft, contentTop, contentRight, contentTop + row1Height);
+            // --- Row 1: Class Name ---
+            float row1Height = fullHeight * 0.15f; // Even smaller class name
+            var row1Rect = new SKRect(contentLeft, contentTop, contentRight, contentTop + row1Height);
 
-        textPaint.Typeface = defaultTypeface;
-        textPaint.TextSize = row1Height * 0.8f;
+            textPaint.Typeface = defaultTypeface;
+            textPaint.TextSize = row1Height * 0.8f;
 
-        DrawTextCentered(canvas, textPaint, $"Klasse: {className}", row1Rect);
+            DrawTextCentered(canvas, textPaint, $"Klasse: {className}", row1Rect);
 
-        // --- Row 2: Emojis ---
-        float row2Height = fullHeight * 0.85f;
-        var row2Rect = new SKRect(contentLeft, contentTop + row1Height, contentRight,
-            contentTop + row1Height + row2Height);
+            // --- Row 2: Emojis ---
+            float row2Height = fullHeight * 0.85f;
+            var row2Rect = new SKRect(contentLeft, contentTop + row1Height, contentRight,
+                contentTop + row1Height + row2Height);
 
             textPaint.Typeface = emojiTypeface ?? defaultTypeface;
 
@@ -186,7 +189,8 @@ public class LabelRenderer
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to create label for class '{ClassName}' with {EmojiCount} emojis", className, emojis?.Count ?? 0);
+            _logger.LogError(ex, "Failed to create label for class '{ClassName}' with {EmojiCount} emojis", className,
+                emojis?.Count ?? 0);
             throw;
         }
     }
@@ -230,70 +234,71 @@ public class LabelRenderer
             var grayBitmap = new SKBitmap(width, height, SKColorType.Gray8, SKAlphaType.Opaque);
             _logger.LogTrace("Converting to grayscale with thermal printer contrast adjustments");
 
-        // Manually convert to grayscale with luminance formula and alpha blending (assume white background)
-        // We apply a non-linear mapping (S-curve) to improve contrast in both dark and light areas.
-        // This helps dark emojis like 🐙 keep their detail and light emojis like 🍦 remain visible.
+            // Manually convert to grayscale with luminance formula and alpha blending (assume white background)
+            // We apply a non-linear mapping (S-curve) to improve contrast in both dark and light areas.
+            // This helps dark emojis like 🐙 keep their detail and light emojis like 🍦 remain visible.
 
-        unsafe
-        {
-            byte* srcPtr = (byte*)workingBitmap.GetPixels().ToPointer();
-            byte* dstPtr = (byte*)grayBitmap.GetPixels().ToPointer();
-            int srcRowBytes = workingBitmap.RowBytes;
-            int dstRowBytes = grayBitmap.RowBytes;
-
-            for (int y = 0; y < height; y++)
+            unsafe
             {
-                for (int x = 0; x < width; x++)
+                byte* srcPtr = (byte*)workingBitmap.GetPixels().ToPointer();
+                byte* dstPtr = (byte*)grayBitmap.GetPixels().ToPointer();
+                int srcRowBytes = workingBitmap.RowBytes;
+                int dstRowBytes = grayBitmap.RowBytes;
+
+                for (int y = 0; y < height; y++)
                 {
-                    // Bgra8888
-                    byte* pixel = srcPtr + (y * srcRowBytes) + (x * 4);
-                    byte b = pixel[0];
-                    byte g = pixel[1];
-                    byte r = pixel[2];
-                    byte a = pixel[3];
-
-                    // Alpha blend with white background
-                    float alpha = a / 255f;
-                    float rb = r * alpha + 255 * (1 - alpha);
-                    float gb = g * alpha + 255 * (1 - alpha);
-                    float bb = b * alpha + 255 * (1 - alpha);
-
-                    // Standard luminance formula
-                    float grayValue = 0.299f * rb + 0.587f * gb + 0.114f * bb;
-                    
-                    // Normalize to 0.0 - 1.0
-                    float n = grayValue / 255f;
-
-                    // Apply mapping curve to improve visibility on thermal printer
-                    if (n < HighlightDarkeningUpperThreshold && n > HighlightDarkeningLowerThreshold)
+                    for (int x = 0; x < width; x++)
                     {
-                        // Darken highlights to ensure they produce visible dots on thermal printer.
-                        // Uses quadratic falloff: darkening is most aggressive near white
-                        // and tapers off to zero at the lower threshold.
+                        // Bgra8888
+                        byte* pixel = srcPtr + (y * srcRowBytes) + (x * 4);
+                        byte b = pixel[0];
+                        byte g = pixel[1];
+                        byte r = pixel[2];
+                        byte a = pixel[3];
 
-                        // Calculate distance from lower threshold (0.0 at threshold, 1.0 at white)
-                        float dist = (n - HighlightDarkeningLowerThreshold) / (HighlightDarkeningUpperThreshold - HighlightDarkeningLowerThreshold);
+                        // Alpha blend with white background
+                        float alpha = a / 255f;
+                        float rb = r * alpha + 255 * (1 - alpha);
+                        float gb = g * alpha + 255 * (1 - alpha);
+                        float bb = b * alpha + 255 * (1 - alpha);
 
-                        // Apply quadratic curve for smooth, natural transition
-                        float adjustment = HighlightDarkeningStrength * dist * dist;
-                        n = n - adjustment;
+                        // Standard luminance formula
+                        float grayValue = 0.299f * rb + 0.587f * gb + 0.114f * bb;
+
+                        // Normalize to 0.0 - 1.0
+                        float n = grayValue / 255f;
+
+                        // Apply mapping curve to improve visibility on thermal printer
+                        if (n < HighlightDarkeningUpperThreshold && n > HighlightDarkeningLowerThreshold)
+                        {
+                            // Darken highlights to ensure they produce visible dots on thermal printer.
+                            // Uses quadratic falloff: darkening is most aggressive near white
+                            // and tapers off to zero at the lower threshold.
+
+                            // Calculate distance from lower threshold (0.0 at threshold, 1.0 at white)
+                            float dist = (n - HighlightDarkeningLowerThreshold) /
+                                         (HighlightDarkeningUpperThreshold - HighlightDarkeningLowerThreshold);
+
+                            // Apply quadratic curve for smooth, natural transition
+                            float adjustment = HighlightDarkeningStrength * dist * dist;
+                            n = n - adjustment;
+                        }
+                        else if (n < ShadowLighteningThreshold)
+                        {
+                            // Lighten shadows to preserve detail and prevent solid black areas
+                            n = n * ShadowLighteningFactor;
+                        }
+
+                        // Re-scale and clamp
+                        grayValue = n * 255f;
+
+                        if (grayValue > 255) grayValue = 255;
+                        if (grayValue < 0) grayValue = 0;
+
+                        dstPtr[y * dstRowBytes + x] = (byte)grayValue;
                     }
-                    else if (n < ShadowLighteningThreshold)
-                    {
-                        // Lighten shadows to preserve detail and prevent solid black areas
-                        n = n * ShadowLighteningFactor;
-                    }
-
-                    // Re-scale and clamp
-                    grayValue = n * 255f;
-                    
-                    if (grayValue > 255) grayValue = 255;
-                    if (grayValue < 0) grayValue = 0;
-
-                    dstPtr[y * dstRowBytes + x] = (byte)grayValue;
                 }
             }
-        }
 
             // Dispose of the working bitmap now that we've converted to grayscale
             workingBitmap.Dispose();
@@ -303,46 +308,46 @@ public class LabelRenderer
             IntPtr pixels = grayBitmap.GetPixels();
             int rowBytes = grayBitmap.RowBytes;
 
-        unsafe
-        {
-            byte* ptr = (byte*)pixels.ToPointer();
-
-            for (int y = 0; y < height; y++)
+            unsafe
             {
-                for (int x = 0; x < width; x++)
+                byte* ptr = (byte*)pixels.ToPointer();
+
+                for (int y = 0; y < height; y++)
                 {
-                    int offset = y * rowBytes + x;
-                    int oldPixel = ptr[offset];
-                    int newPixel = oldPixel < 128 ? 0 : 255;
-                    ptr[offset] = (byte)newPixel;
-
-                    int error = oldPixel - newPixel;
-
-                    // Distribute error
-                    if (x + 1 < width)
+                    for (int x = 0; x < width; x++)
                     {
-                        int nextOffset = y * rowBytes + (x + 1);
-                        ptr[nextOffset] = Clamp(ptr[nextOffset] + (error * 7 / 16));
-                    }
+                        int offset = y * rowBytes + x;
+                        int oldPixel = ptr[offset];
+                        int newPixel = oldPixel < 128 ? 0 : 255;
+                        ptr[offset] = (byte)newPixel;
 
-                    if (y + 1 < height)
-                    {
-                        if (x > 0)
-                        {
-                            int belowLeftOffset = (y + 1) * rowBytes + (x - 1);
-                            ptr[belowLeftOffset] = Clamp(ptr[belowLeftOffset] + (error * 3 / 16));
-                        }
+                        int error = oldPixel - newPixel;
 
-                        int belowOffset = (y + 1) * rowBytes + x;
-                        ptr[belowOffset] = Clamp(ptr[belowOffset] + (error * 5 / 16));
-
+                        // Distribute error
                         if (x + 1 < width)
                         {
-                            int belowRightOffset = (y + 1) * rowBytes + (x + 1);
-                            ptr[belowRightOffset] = Clamp(ptr[belowRightOffset] + (error * 1 / 16));
+                            int nextOffset = y * rowBytes + (x + 1);
+                            ptr[nextOffset] = Clamp(ptr[nextOffset] + (error * 7 / 16));
+                        }
+
+                        if (y + 1 < height)
+                        {
+                            if (x > 0)
+                            {
+                                int belowLeftOffset = (y + 1) * rowBytes + (x - 1);
+                                ptr[belowLeftOffset] = Clamp(ptr[belowLeftOffset] + (error * 3 / 16));
+                            }
+
+                            int belowOffset = (y + 1) * rowBytes + x;
+                            ptr[belowOffset] = Clamp(ptr[belowOffset] + (error * 5 / 16));
+
+                            if (x + 1 < width)
+                            {
+                                int belowRightOffset = (y + 1) * rowBytes + (x + 1);
+                                ptr[belowRightOffset] = Clamp(ptr[belowRightOffset] + (error * 1 / 16));
+                            }
                         }
                     }
-                }
                 }
             }
 
@@ -351,7 +356,8 @@ public class LabelRenderer
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to apply Floyd-Steinberg dithering to {Width}x{Height} image", image.Width, image.Height);
+            _logger.LogError(ex, "Failed to apply Floyd-Steinberg dithering to {Width}x{Height} image", image.Width,
+                image.Height);
             throw;
         }
     }
@@ -405,104 +411,58 @@ public class LabelRenderer
 
             _logger.LogTrace("Nameplate dimensions: {Width}x{Height}px", width, height);
 
-        using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
-        var canvas = surface.Canvas;
-        canvas.Clear(SKColors.White);
+            using var surface =
+                SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
+            var canvas = surface.Canvas;
+            canvas.Clear(SKColors.White);
 
-        // Decoration: Rounded Double Border
-        using var borderPaint = new SKPaint
-        {
-            Color = SKColors.Black,
-            IsAntialias = true,
-            Style = SKPaintStyle.Stroke,
-            StrokeWidth = 4f
-        };
-
-        var rect = new SKRect(margin, margin, width - margin, height - margin);
-        canvas.DrawRoundRect(rect, 15, 15, borderPaint);
-
-        borderPaint.StrokeWidth = 1f;
-        var innerRect = rect;
-        innerRect.Inflate(-5, -5);
-        canvas.DrawRoundRect(innerRect, 10, 10, borderPaint);
-
-        var contentRect = innerRect;
-        contentRect.Inflate(-10, -10);
-
-        // Draw Name (Centered)
-        using var textPaint = new SKPaint
-        {
-            Color = SKColors.Black,
-            IsAntialias = true,
-            Style = SKPaintStyle.Fill,
-            TextAlign = SKTextAlign.Center,
-            Typeface = SKTypeface.Default
-        };
-
-        // Try to fit text on one line first
-        var maxTextWidth = contentRect.Width;
-        var initialTextSize = height * 0.4f;
-        textPaint.TextSize = initialTextSize;
-
-        var textWidth = textPaint.MeasureText(name);
-
-        if (textWidth <= maxTextWidth)
-        {
-            // Scale up if it's too small
-            while (textWidth < maxTextWidth * 0.9f && textPaint.TextSize < height * 0.6f)
+            // Decoration: Rounded Double Border
+            using var borderPaint = new SKPaint
             {
-                textPaint.TextSize += 1f;
-                textWidth = textPaint.MeasureText(name);
-            }
+                Color = SKColors.Black,
+                IsAntialias = true,
+                Style = SKPaintStyle.Stroke,
+                StrokeWidth = 4f
+            };
 
-            // Scale down if it's too big
-            while (textWidth > maxTextWidth && textPaint.TextSize > 10)
+            var rect = new SKRect(margin, margin, width - margin, height - margin);
+            canvas.DrawRoundRect(rect, 15, 15, borderPaint);
+
+            borderPaint.StrokeWidth = 1f;
+            var innerRect = rect;
+            innerRect.Inflate(-5, -5);
+            canvas.DrawRoundRect(innerRect, 10, 10, borderPaint);
+
+            var contentRect = innerRect;
+            contentRect.Inflate(-10, -10);
+
+            // Draw Name (Centered)
+            using var textPaint = new SKPaint
             {
-                textPaint.TextSize -= 1f;
-                textWidth = textPaint.MeasureText(name);
-            }
+                Color = SKColors.Black,
+                IsAntialias = true,
+                Style = SKPaintStyle.Fill,
+                TextAlign = SKTextAlign.Center,
+                Typeface = SKTypeface.Default
+            };
 
-            var fontMetrics = textPaint.FontMetrics;
-            var textY = height / 2f - (fontMetrics.Ascent + fontMetrics.Descent) / 2f;
-            canvas.DrawText(name, width / 2f, textY, textPaint);
-        }
-        else
-        {
-            // Try splitting into two lines
-            var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length > 1)
+            // Try to fit text on one line first
+            var maxTextWidth = contentRect.Width;
+            var initialTextSize = height * 0.4f;
+            textPaint.TextSize = initialTextSize;
+
+            var textWidth = textPaint.MeasureText(name);
+
+            if (textWidth <= maxTextWidth)
             {
-                // Simple heuristic: split roughly in half by word count
-                int mid = (parts.Length + 1) / 2;
-                var line1 = string.Join(" ", parts[..mid]);
-                var line2 = string.Join(" ", parts[mid..]);
-
-                textPaint.TextSize = height * 0.3f;
-                
-                // Adjust size for both lines to fit
-                void ScaleToFit(string l1, string l2)
+                // Scale up if it's too small
+                while (textWidth < maxTextWidth * 0.9f && textPaint.TextSize < height * 0.6f)
                 {
-                    while ((textPaint.MeasureText(l1) > maxTextWidth || textPaint.MeasureText(l2) > maxTextWidth) && textPaint.TextSize > 10)
-                    {
-                        textPaint.TextSize -= 1f;
-                    }
+                    textPaint.TextSize += 1f;
+                    textWidth = textPaint.MeasureText(name);
                 }
-                
-                ScaleToFit(line1, line2);
 
-                var fontMetrics = textPaint.FontMetrics;
-                var lineHeight = fontMetrics.Descent - fontMetrics.Ascent;
-                var totalTextHeight = lineHeight * 1.2f;
-
-                var y1 = height / 2f - (totalTextHeight / 2f) - fontMetrics.Ascent;
-                var y2 = y1 + lineHeight;
-
-                canvas.DrawText(line1, width / 2f, y1, textPaint);
-                canvas.DrawText(line2, width / 2f, y2, textPaint);
-            }
-            else
-            {
-                // Single long word, just scale down
+                // Scale down if it's too big
                 while (textWidth > maxTextWidth && textPaint.TextSize > 10)
                 {
                     textPaint.TextSize -= 1f;
@@ -513,7 +473,55 @@ public class LabelRenderer
                 var textY = height / 2f - (fontMetrics.Ascent + fontMetrics.Descent) / 2f;
                 canvas.DrawText(name, width / 2f, textY, textPaint);
             }
-        }
+            else
+            {
+                // Try splitting into two lines
+                var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length > 1)
+                {
+                    // Simple heuristic: split roughly in half by word count
+                    int mid = (parts.Length + 1) / 2;
+                    var line1 = string.Join(" ", parts[..mid]);
+                    var line2 = string.Join(" ", parts[mid..]);
+
+                    textPaint.TextSize = height * 0.3f;
+
+                    // Adjust size for both lines to fit
+                    void ScaleToFit(string l1, string l2)
+                    {
+                        while ((textPaint.MeasureText(l1) > maxTextWidth || textPaint.MeasureText(l2) > maxTextWidth) &&
+                               textPaint.TextSize > 10)
+                        {
+                            textPaint.TextSize -= 1f;
+                        }
+                    }
+
+                    ScaleToFit(line1, line2);
+
+                    var fontMetrics = textPaint.FontMetrics;
+                    var lineHeight = fontMetrics.Descent - fontMetrics.Ascent;
+                    var totalTextHeight = lineHeight * 1.2f;
+
+                    var y1 = height / 2f - (totalTextHeight / 2f) - fontMetrics.Ascent;
+                    var y2 = y1 + lineHeight;
+
+                    canvas.DrawText(line1, width / 2f, y1, textPaint);
+                    canvas.DrawText(line2, width / 2f, y2, textPaint);
+                }
+                else
+                {
+                    // Single long word, just scale down
+                    while (textWidth > maxTextWidth && textPaint.TextSize > 10)
+                    {
+                        textPaint.TextSize -= 1f;
+                        textWidth = textPaint.MeasureText(name);
+                    }
+
+                    var fontMetrics = textPaint.FontMetrics;
+                    var textY = height / 2f - (fontMetrics.Ascent + fontMetrics.Descent) / 2f;
+                    canvas.DrawText(name, width / 2f, textY, textPaint);
+                }
+            }
 
             // Draw Logo (Bottom Right)
             try
@@ -559,7 +567,8 @@ public class LabelRenderer
             using var data = ditheredBitmap.Encode(SKEncodedImageFormat.Png, 100);
             var result = data.ToArray();
 
-            _logger.LogDebug("Nameplate created successfully for '{Name}'. Size: {SizeBytes} bytes", name, result.Length);
+            _logger.LogDebug("Nameplate created successfully for '{Name}'. Size: {SizeBytes} bytes", name,
+                result.Length);
             return result;
         }
         catch (Exception ex)

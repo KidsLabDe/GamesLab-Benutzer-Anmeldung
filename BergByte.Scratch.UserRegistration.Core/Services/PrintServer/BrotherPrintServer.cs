@@ -89,7 +89,7 @@ public class BrotherPrintServer
             if (paperType == INDIVIDUAL)
             {
                 // Individual paper with specific params
-                if (paperParams == null || paperParams.Length != 4)
+                if (paperParams is not { Length: 4 })
                     Abort("Invalid individual paper parameters.");
 
                 byte f1 = (byte)(0x0e | (QUALITY ? 0x40 : 0x00));
