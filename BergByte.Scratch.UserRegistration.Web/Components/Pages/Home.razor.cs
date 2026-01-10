@@ -21,6 +21,7 @@ public partial class Home
     private bool _isCapsLockActive;
     private bool _isShiftActive;
     private DateTime _lastInputAt = DateTime.MinValue;
+    private bool _isSubmitting;
 
     [Inject] private ILogger<Home> Logger { get; set; } = null!;
     [Inject] private BrotherRasterService RasterService { get; set; } = null!;
@@ -60,6 +61,10 @@ public partial class Home
 
     private async Task OnSubmitAsync()
     {
+        if (_isSubmitting)
+            return;
+
+        _isSubmitting = true;
         var klassenId = ClassSelectionService.SelectedClass?.Id;
 
         try
@@ -158,7 +163,8 @@ public partial class Home
             if (_isSuccess) userName = "";
             StateHasChanged();
 
-            await JSRuntime.InvokeVoidAsync("startMatrixAnimation");   
+            await JSRuntime.InvokeVoidAsync("startMatrixAnimation");
+            _isSubmitting = false;
         }
     }
 

@@ -35,36 +35,36 @@
             <div class="login-box">
                 <h1 class="glitch @(_isMentorMode ? "mentor-mode" : "")" data-text="SYSTEM ACCESS" @onclick="OnHeaderClick">SYSTEM ACCESS</h1>
                 <div class="input-group">
-                    <InputText placeholder="Vorname" @bind-Value="userName" class="matrix-input"/>
+                    <InputText placeholder="Vorname" @bind-Value="userName" class="matrix-input" disabled="@_isSubmitting"/>
                 </div>
                 <div class="on-screen-keyboard">
                     <div class="key-row">
                         @foreach (var key in _keyboardRow1)
                         {
-                            <button type="button" class="key-button" @onclick="() => AppendText(key)">@GetDisplayKey(key)</button>
+                            <button type="button" class="key-button" @onclick="() => AppendText(key)" disabled="@_isSubmitting">@GetDisplayKey(key)</button>
                         }
                     </div>
                     <div class="key-row">
-                        <button type="button" class="key-button wide-key toggle-key @(_isCapsLockActive ? "active" : string.Empty)" @onclick="ToggleCapsLock">Caps</button>
+                        <button type="button" class="key-button wide-key toggle-key @(_isCapsLockActive ? "active" : string.Empty)" @onclick="ToggleCapsLock" disabled="@_isSubmitting">Caps</button>
                         @foreach (var key in _keyboardRow2)
                         {
-                            <button type="button" class="key-button" @onclick="() => AppendText(key)">@GetDisplayKey(key)</button>
+                            <button type="button" class="key-button" @onclick="() => AppendText(key)" disabled="@_isSubmitting">@GetDisplayKey(key)</button>
                         }
                     </div>
                     <div class="key-row">
-                        <button type="button" class="key-button wide-key toggle-key @(_isShiftActive ? "active" : string.Empty)" @onclick="ToggleShift">Shift</button>
+                        <button type="button" class="key-button wide-key toggle-key @(_isShiftActive ? "active" : string.Empty)" @onclick="ToggleShift" disabled="@_isSubmitting">Shift</button>
                         @foreach (var key in _keyboardRow3)
                         {
-                            <button type="button" class="key-button" @onclick="() => AppendText(key)">@GetDisplayKey(key)</button>
+                            <button type="button" class="key-button" @onclick="() => AppendText(key)" disabled="@_isSubmitting">@GetDisplayKey(key)</button>
                         }
                     </div>
                     <div class="key-row utility-row">
-                        <button type="button" class="key-button wide-key" @onclick="ClearInput">Clear</button>
-                        <button type="button" class="key-button space-key" @onclick="@(() => AppendText(" "))">Space</button>
-                        <button type="button" class="key-button wide-key" @onclick="Backspace">⌫</button>
+                        <button type="button" class="key-button wide-key" @onclick="ClearInput" disabled="@_isSubmitting">Clear</button>
+                        <button type="button" class="key-button space-key" @onclick="@(() => AppendText(" "))" disabled="@_isSubmitting">Space</button>
+                        <button type="button" class="key-button wide-key" @onclick="Backspace" disabled="@_isSubmitting">⌫</button>
                     </div>
                 </div>
-                <button class="matrix-button" @onclick="OnSubmitAsync">
+                <button class="matrix-button" @onclick="OnSubmitAsync" disabled="@_isSubmitting">
                     Anmelden
                 </button>
             </div>
