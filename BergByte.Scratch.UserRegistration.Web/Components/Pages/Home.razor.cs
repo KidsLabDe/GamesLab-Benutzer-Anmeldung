@@ -25,6 +25,7 @@ public partial class Home
     [Inject] private IScratchClient ScratchClient { get; set; } = null!;
     [Inject] private IClassSelectionService ClassSelectionService { get; set; } = null!;
     [Inject] private LabelRenderer LabelRenderer { get; set; } = null!;
+    [Inject] private IProfanityFilter ProfanityFilter { get; set; } = null!;
 
     private IReadOnlyList<ScratchClass> _klassen = [];
     private string? _selectedKlassenId;
@@ -58,21 +59,27 @@ public partial class Home
     {
         var klassenId = ClassSelectionService.SelectedClass?.Id;
 
-        if (string.IsNullOrWhiteSpace(userName))
-        {
-            _message = "VORNAME FEHLT";
-            _isSuccess = false;
-            StateHasChanged();
-            return;
-        }
-
         try
         {
+            if (string.IsNullOrWhiteSpace(userName))
+            {
+                _message = "VORNAME FEHLT";
+                _isSuccess = false;
+                return;
+            }
+
+            if (ProfanityFilter.ContainsProfanity(userName))
+            {
+                _message = "NAME NICHT ERLAUBT";
+                userName = "";
+                _isSuccess = false;
+                return;
+            }
+
             if (string.IsNullOrEmpty(klassenId))
             {
                 _message = "KLASSE FEHLT";
                 _isSuccess = false;
-                StateHasChanged();
                 return;
             }
 
@@ -81,7 +88,6 @@ public partial class Home
             {
                 _message = "REGISTRATION FAILED";
                 _isSuccess = false;
-                StateHasChanged();
                 return;
             }
 
@@ -138,15 +144,17 @@ public partial class Home
             _message = "SYSTEM FAILURE";
             _isSuccess = false;
         }
+        finally
+        {
+            StateHasChanged();
+            await Task.Delay(3000);
 
-        StateHasChanged();
-        await Task.Delay(10000);
+            _message = null;
+            if (_isSuccess) userName = "";
+            StateHasChanged();
 
-        _message = null;
-        if (_isSuccess) userName = "";
-        StateHasChanged();
-
-        await JSRuntime.InvokeVoidAsync("startMatrixAnimation");
+            await JSRuntime.InvokeVoidAsync("startMatrixAnimation");   
+        }
     }
 
     private string GetDisplayKey(string key) => TransformKey(key);
