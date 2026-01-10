@@ -33,7 +33,7 @@
         else
         {
             <div class="login-box">
-                <h1 class="glitch" data-text="SYSTEM ACCESS">SYSTEM ACCESS</h1>
+                <h1 class="glitch @(_isMentorMode ? "mentor-mode" : "")" data-text="SYSTEM ACCESS" @onclick="OnHeaderClick">SYSTEM ACCESS</h1>
                 <div class="input-group">
                     <InputText placeholder="Vorname" @bind-Value="userName" class="matrix-input"/>
                 </div>
@@ -139,6 +139,12 @@
         text-transform: uppercase;
         letter-spacing: 3px;
         text-shadow: 2px 2px 0px #003300;
+    }
+
+    h1.mentor-mode {
+        color: #0088ff;
+        text-shadow: 2px 2px 0px #002244;
+        border-bottom: 1px solid #0088ff;
     }
 
     /* Input Styling */

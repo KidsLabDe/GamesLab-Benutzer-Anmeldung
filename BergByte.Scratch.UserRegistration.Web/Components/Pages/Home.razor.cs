@@ -11,6 +11,8 @@ public partial class Home
     private string userName = "";
     private string? _message;
     private bool _isSuccess;
+    private bool _isMentorMode;
+    private int _headerClickCount;
     private readonly string[] _keyboardRow1 = ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"];
     private readonly string[] _keyboardRow2 = ["A", "S", "D", "F", "G", "H", "J", "K", "L"];
     private readonly string[] _keyboardRow3 = ["Z", "X", "C", "V", "B", "N", "M", "-", "'"];
@@ -68,7 +70,7 @@ public partial class Home
                 return;
             }
 
-            if (ProfanityFilter.ContainsProfanity(userName))
+            if (!_isMentorMode && ProfanityFilter.ContainsProfanity(userName))
             {
                 _message = "NAME NICHT ERLAUBT";
                 userName = "";
@@ -130,6 +132,8 @@ public partial class Home
             {
                 _message = $"IDENTITY VERIFIED: {userName}";
                 _isSuccess = true;
+                _isMentorMode = false;
+                _headerClickCount = 0;
             }
             else
             {
@@ -195,6 +199,20 @@ public partial class Home
     private void ToggleCapsLock()
     {
         _isCapsLockActive = !_isCapsLockActive;
+    }
+
+    private void OnHeaderClick()
+    {
+        _headerClickCount++;
+        if (_headerClickCount >= 7)
+        {
+            _isMentorMode = !_isMentorMode;
+            _headerClickCount = 0;
+            if (_isMentorMode)
+            {
+                Logger.LogInformation("Mentor bypass mode activated");
+            }
+        }
     }
 
     private string TransformKey(string key)
