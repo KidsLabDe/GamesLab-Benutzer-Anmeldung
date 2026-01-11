@@ -18,16 +18,10 @@ public sealed record PrintJobResult(bool Success, string? ErrorMessage = null);
 /// Serializes access to the physical printer so multiple input devices can share it safely.
 /// Reports queue position so callers can surface feedback to users.
 /// </summary>
-public class PrintQueueService
+public class PrintQueueService(ILogger<PrintQueueService> logger)
 {
-    private readonly ILogger<PrintQueueService> _logger;
     private readonly SemaphoreSlim _printerLock = new(1, 1);
     private int _queueDepth;
-
-    public PrintQueueService(ILogger<PrintQueueService> logger)
-    {
-        _logger = logger;
-    }
 
     /// <summary>
     /// Enqueue a print operation. Only one operation is executed at a time.
@@ -62,7 +56,7 @@ public class PrintQueueService
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error executing queued print job");
+            logger.LogError(ex, "Error executing queued print job");
             progress?.Report(new QueueUpdate(QueueStatus.Failed, ahead));
             return new PrintJobResult(false, ex.Message);
         }

@@ -1,45 +1,38 @@
-using System.Net.Http.Json;
-using System.Text.Json;
 using BergByte.Scratch.UserRegistration.Core.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace BergByte.Scratch.UserRegistration.Core.Services;
 
-public class WledService : IWledService
+public class WledService(HttpClient httpClient, IOptions<WledConfig> config, ILogger<WledService> logger)
+    : IWledService
 {
-    private readonly HttpClient _httpClient;
-    private readonly WledConfig _config;
-    private readonly ILogger<WledService> _logger;
-
-    public WledService(HttpClient httpClient, IOptions<WledConfig> config, ILogger<WledService> logger)
-    {
-        _httpClient = httpClient;
-        _config = config.Value;
-        _logger = logger;
-    }
+    private readonly WledConfig _config = config.Value;
 
     public async Task TriggerAccessGrantedAsync()
     {
+        if (!_config.IsEnabled)
+            return;
+        
         if (string.IsNullOrWhiteSpace(_config.IpAddress))
         {
-            _logger.LogWarning("WLED IP address is not configured. Skipping WLED trigger.");
+            logger.LogWarning("WLED IP address is not configured. Skipping WLED trigger.");
             return;
         }
 
         try
         {
-            _logger.LogInformation("Switching WLED to preset {Preset}", _config.SuccessPreset);
+            logger.LogInformation("Switching WLED to preset {Preset}", _config.SuccessPreset);
             await SetPresetAsync(_config.SuccessPreset);
 
             await Task.Delay(_config.DurationMs);
 
-            _logger.LogInformation("Switching WLED back to preset {Preset}", _config.DefaultPreset);
+            logger.LogInformation("Switching WLED back to preset {Preset}", _config.DefaultPreset);
             await SetPresetAsync(_config.DefaultPreset);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to trigger WLED");
+            logger.LogError(ex, "Failed to trigger WLED");
         }
     }
 
@@ -55,7 +48,7 @@ public class WledService : IWledService
         // Some IoT devices are picky about headers. Matching curl as closely as possible.
         request.Headers.Accept.Clear();
         
-        var response = await _httpClient.SendAsync(request);
+        var response = await httpClient.SendAsync(request);
         response.EnsureSuccessStatusCode();
     }
 }

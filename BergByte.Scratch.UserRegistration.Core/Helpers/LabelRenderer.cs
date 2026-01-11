@@ -4,15 +4,8 @@ using Svg.Skia;
 
 namespace BergByte.Scratch.UserRegistration.Core.Helpers;
 
-public class LabelRenderer
+public class LabelRenderer(ILogger<LabelRenderer> logger)
 {
-    private readonly ILogger<LabelRenderer> _logger;
-
-    public LabelRenderer(ILogger<LabelRenderer> logger)
-    {
-        _logger = logger;
-    }
-
     private const float Dpi = 300f;
     private const float MmPerInch = 25.4f;
 
@@ -60,11 +53,11 @@ public class LabelRenderer
         IReadOnlyList<string> emojis,
         string className)
     {
-        _logger.LogDebug("Creating label for class '{ClassName}' with {EmojiCount} emojis", className, emojis.Count);
+        logger.LogDebug("Creating label for class '{ClassName}' with {EmojiCount} emojis", className, emojis.Count);
 
         if (emojis == null || emojis.Count == 0)
         {
-            _logger.LogWarning("CreateLabel called with empty or null emoji list for class '{ClassName}'", className);
+            logger.LogWarning("CreateLabel called with empty or null emoji list for class '{ClassName}'", className);
         }
 
         try
@@ -74,7 +67,7 @@ public class LabelRenderer
             var width = MmToPx(62f); // Brother QL-570 uses 62mm labels
             var height = MmToPx(29f); // Standard 62mm x 29mm address labels
 
-            _logger.LogTrace("Label dimensions: {Width}x{Height}px at {Dpi} DPI", width, height, Dpi);
+            logger.LogTrace("Label dimensions: {Width}x{Height}px at {Dpi} DPI", width, height, Dpi);
 
             // basic layout
             var margin = MmToPx(2f); // 2 mm outer margin
@@ -112,12 +105,12 @@ public class LabelRenderer
 
             if (emojiTypeface == null)
             {
-                _logger.LogWarning(
+                logger.LogWarning(
                     "Noto Color Emoji font not found. Emojis may not render correctly. Install with: sudo apt install fonts-noto-color-emoji");
             }
             else
             {
-                _logger.LogTrace("Using emoji font: {FontFamily}", emojiTypeface.FamilyName);
+                logger.LogTrace("Using emoji font: {FontFamily}", emojiTypeface.FamilyName);
             }
 
             float contentLeft = margin;
@@ -142,7 +135,7 @@ public class LabelRenderer
             textPaint.Typeface = emojiTypeface ?? defaultTypeface;
 
             var emojiText = string.Join("", emojis);
-            _logger.LogTrace("Rendering emoji text: {EmojiText}", emojiText);
+            logger.LogTrace("Rendering emoji text: {EmojiText}", emojiText);
 
             // Find best text size for emojis
             // We start with a large size and scale down until it fits the width
@@ -170,26 +163,26 @@ public class LabelRenderer
                 textHeight = metrics.Descent - metrics.Ascent;
             }
 
-            _logger.LogTrace("Final emoji font size: {FontSize}px", fontSize);
+            logger.LogTrace("Final emoji font size: {FontSize}px", fontSize);
 
             DrawTextCentered(canvas, textPaint, emojiText, row2Rect);
 
             // --- Apply Halftoning (Floyd-Steinberg Dithering) ---
-            _logger.LogDebug("Applying Floyd-Steinberg dithering for thermal printer optimization");
+            logger.LogDebug("Applying Floyd-Steinberg dithering for thermal printer optimization");
             using var snapshot = surface.Snapshot();
             using var ditheredBitmap = ApplyFloydSteinbergDithering(snapshot);
 
             // encode to PNG
-            _logger.LogTrace("Encoding label to PNG format");
+            logger.LogTrace("Encoding label to PNG format");
             using var data = ditheredBitmap.Encode(SKEncodedImageFormat.Png, 100);
             var result = data.ToArray();
 
-            _logger.LogDebug("Label created successfully. Size: {SizeBytes} bytes", result.Length);
+            logger.LogDebug("Label created successfully. Size: {SizeBytes} bytes", result.Length);
             return result;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to create label for class '{ClassName}' with {EmojiCount} emojis", className,
+            logger.LogError(ex, "Failed to create label for class '{ClassName}' with {EmojiCount} emojis", className,
                 emojis?.Count ?? 0);
             throw;
         }
@@ -208,7 +201,7 @@ public class LabelRenderer
     /// </remarks>
     internal SKBitmap ApplyFloydSteinbergDithering(SKImage image)
     {
-        _logger.LogTrace("Starting Floyd-Steinberg dithering on {Width}x{Height} image", image.Width, image.Height);
+        logger.LogTrace("Starting Floyd-Steinberg dithering on {Width}x{Height} image", image.Width, image.Height);
 
         try
         {
@@ -220,7 +213,7 @@ public class LabelRenderer
             SKBitmap workingBitmap;
             if (sourceBitmap.ColorType != SKColorType.Bgra8888)
             {
-                _logger.LogTrace("Converting source bitmap from {SourceColorType} to Bgra8888", sourceBitmap.ColorType);
+                logger.LogTrace("Converting source bitmap from {SourceColorType} to Bgra8888", sourceBitmap.ColorType);
                 workingBitmap = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
                 sourceBitmap.CopyTo(workingBitmap);
             }
@@ -232,7 +225,7 @@ public class LabelRenderer
 
             // Create a Gray8 bitmap for the dithering result
             var grayBitmap = new SKBitmap(width, height, SKColorType.Gray8, SKAlphaType.Opaque);
-            _logger.LogTrace("Converting to grayscale with thermal printer contrast adjustments");
+            logger.LogTrace("Converting to grayscale with thermal printer contrast adjustments");
 
             // Manually convert to grayscale with luminance formula and alpha blending (assume white background)
             // We apply a non-linear mapping (S-curve) to improve contrast in both dark and light areas.
@@ -304,7 +297,7 @@ public class LabelRenderer
             workingBitmap.Dispose();
 
             // Apply Floyd-Steinberg dithering to the grayscale bitmap
-            _logger.LogTrace("Applying error diffusion dithering");
+            logger.LogTrace("Applying error diffusion dithering");
             IntPtr pixels = grayBitmap.GetPixels();
             int rowBytes = grayBitmap.RowBytes;
 
@@ -351,12 +344,12 @@ public class LabelRenderer
                 }
             }
 
-            _logger.LogTrace("Dithering completed successfully");
+            logger.LogTrace("Dithering completed successfully");
             return grayBitmap;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to apply Floyd-Steinberg dithering to {Width}x{Height} image", image.Width,
+            logger.LogError(ex, "Failed to apply Floyd-Steinberg dithering to {Width}x{Height} image", image.Width,
                 image.Height);
             throw;
         }
@@ -393,11 +386,11 @@ public class LabelRenderer
     /// </remarks>
     public byte[] CreateNameplate(string name)
     {
-        _logger.LogDebug("Creating nameplate for '{Name}'", name);
+        logger.LogDebug("Creating nameplate for '{Name}'", name);
 
         if (string.IsNullOrWhiteSpace(name))
         {
-            _logger.LogWarning("CreateNameplate called with null or empty name");
+            logger.LogWarning("CreateNameplate called with null or empty name");
         }
 
         try
@@ -407,9 +400,9 @@ public class LabelRenderer
             var height = MmToPx(29f);
             var margin = MmToPx(3f);
 
-            _logger.LogTrace("Nameplate dimensions: {Width}x{Height}px", width, height);
+            logger.LogTrace("Nameplate dimensions: {Width}x{Height}px", width, height);
 
-            _logger.LogTrace("Nameplate dimensions: {Width}x{Height}px", width, height);
+            logger.LogTrace("Nameplate dimensions: {Width}x{Height}px", width, height);
 
             using var surface =
                 SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
@@ -526,7 +519,7 @@ public class LabelRenderer
             // Draw Logo (Bottom Right)
             try
             {
-                _logger.LogTrace("Loading KidsLab logo");
+                logger.LogTrace("Loading KidsLab logo");
                 using var svg = new SKSvg();
                 using (var stream = StreamHelper.GenerateStreamFromString(Svgs.KidsLab))
                     svg.Load(stream);
@@ -545,35 +538,35 @@ public class LabelRenderer
                     matrix = matrix.PostConcat(SKMatrix.CreateTranslation(transX, transY));
 
                     canvas.DrawPicture(svg.Picture, matrix);
-                    _logger.LogTrace("Logo rendered successfully");
+                    logger.LogTrace("Logo rendered successfully");
                 }
                 else
                 {
-                    _logger.LogWarning("SVG picture was null after loading");
+                    logger.LogWarning("SVG picture was null after loading");
                 }
             }
             catch (Exception e)
             {
-                _logger.LogError(e, "Failed to load and render KidsLab logo");
+                logger.LogError(e, "Failed to load and render KidsLab logo");
             }
 
             // --- Apply Halftoning (Floyd-Steinberg Dithering) ---
-            _logger.LogDebug("Applying Floyd-Steinberg dithering to nameplate");
+            logger.LogDebug("Applying Floyd-Steinberg dithering to nameplate");
             using var snapshot = surface.Snapshot();
             using var ditheredBitmap = ApplyFloydSteinbergDithering(snapshot);
 
             // encode to PNG
-            _logger.LogTrace("Encoding nameplate to PNG format");
+            logger.LogTrace("Encoding nameplate to PNG format");
             using var data = ditheredBitmap.Encode(SKEncodedImageFormat.Png, 100);
             var result = data.ToArray();
 
-            _logger.LogDebug("Nameplate created successfully for '{Name}'. Size: {SizeBytes} bytes", name,
+            logger.LogDebug("Nameplate created successfully for '{Name}'. Size: {SizeBytes} bytes", name,
                 result.Length);
             return result;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to create nameplate for '{Name}'", name);
+            logger.LogError(ex, "Failed to create nameplate for '{Name}'", name);
             throw;
         }
     }

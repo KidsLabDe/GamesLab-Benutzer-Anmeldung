@@ -3,24 +3,17 @@ using Microsoft.Extensions.Logging;
 
 namespace BergByte.Scratch.UserRegistration.Core.Services;
 
-public class BrotherRasterService
+public class BrotherRasterService(ILogger<BrotherRasterService> logger)
 {
-    private readonly ILogger<BrotherRasterService> _logger;
-
     // Standard path for the first USB printer on Linux
     private const string PrinterDevicePath = "/dev/usb/lp0";
     private const int BusyRetryDelayMs = 1000;
-
-    public BrotherRasterService(ILogger<BrotherRasterService> logger)
-    {
-        _logger = logger;
-    }
 
     public async Task PrintDirectAsync()
     {
         if (!File.Exists(PrinterDevicePath))
         {
-            _logger.LogError("Printer not found at {Path}. Ensure Docker maps the device and no other process is locking it.",
+            logger.LogError("Printer not found at {Path}. Ensure Docker maps the device and no other process is locking it.",
                 PrinterDevicePath);
             return;
         }
@@ -86,16 +79,16 @@ public class BrotherRasterService
             // commands.AddRange(new byte[] { 0x1B, 0x69, 0x4D });
 
             // 2. Write RAW bytes to the USB Device File
-            _logger.LogInformation("Sending {Bytes} bytes directly to {Path}...", commands.Count, PrinterDevicePath);
+            logger.LogInformation("Sending {Bytes} bytes directly to {Path}...", commands.Count, PrinterDevicePath);
 
             await using var stream = File.OpenWrite(PrinterDevicePath);
             await stream.WriteAsync(commands.ToArray(), 0, commands.Count);
 
-            _logger.LogInformation("Direct write complete.");
+            logger.LogInformation("Direct write complete.");
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to talk directly to printer.");
+            logger.LogError(ex, "Failed to talk directly to printer.");
         }
     }
 
@@ -114,9 +107,10 @@ public class BrotherRasterService
             catch (IOException ex) when (IsDeviceBusy(ex))
             {
                 attempt++;
-                _logger.LogWarning(ex, "Printer busy, retrying attempt {Attempt}", attempt);
+                logger.LogWarning(ex, "Printer busy, retrying attempt {Attempt}", attempt);
                 await Task.Delay(BusyRetryDelayMs);
                 await WaitForDeviceAsync();
+                if (attempt > 10) throw new TimeoutException();
             }
         }
     }
@@ -143,7 +137,7 @@ public class BrotherRasterService
             {
                 attempt++;
                 if (attempt % 5 == 0)
-                    _logger.LogInformation("Printer device still busy/unavailable: {Message}", ex.Message);
+                    logger.LogInformation("Printer device still busy/unavailable: {Message}", ex.Message);
 
                 await Task.Delay(BusyRetryDelayMs);
             }

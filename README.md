@@ -56,6 +56,32 @@ sudo chmod 666 /dev/usb/lp0
 
 This ensures the device is automatically accessible whenever it's plugged in.
 
+## ⚙️ Configuration
+
+The application can be configured using environment variables. When using Docker Compose, these are mapped from `.env` variables as shown in the `compose.yaml` snippet below:
+
+```yaml
+environment:
+  # Override via .env or environment to point at your scratch api service
+  - ScratchApi__BaseUrl=${SCRATCH_API_BASEURL:-https://localhost:8080/}
+  - ScratchApi__ApiKey=${SCRATCH_API_APIKEY:-}
+  - Wled__IsEnabled=${WLED_ENABLED:-true}
+  - Wled__IpAddress=${WLED_IP:-192.168.178.163}
+  - Wled__SuccessPreset=${WLED_SUCCESS_PRESET:-2}
+  - Wled__DefaultPreset=${WLED_DEFAULT_PRESET:-1}
+  - Wled__DurationMs=${WLED_DURATION_MS:-1000}
+```
+
+| Variable (Internal) | .env Mapping | Description | Default |
+| :--- | :--- | :--- | :--- |
+| `ScratchApi__BaseUrl` | `SCRATCH_API_BASEURL` | The base URL of the Scratch API. | `https://localhost:8080/` |
+| `ScratchApi__ApiKey` | `SCRATCH_API_APIKEY` | The API key for authenticating with the Scratch API. | (none) |
+| `Wled__IsEnabled` | `WLED_ENABLED` | Whether to enable WLED integration. | `true` |
+| `Wled__IpAddress` | `WLED_IP` | The IP address of the WLED device. | `192.168.178.163` |
+| `Wled__SuccessPreset` | `WLED_SUCCESS_PRESET` | WLED preset ID for successful registration. | `2` |
+| `Wled__DefaultPreset` | `WLED_DEFAULT_PRESET` | Default WLED preset ID. | `1` |
+| `Wled__DurationMs` | `WLED_DURATION_MS` | Duration (ms) for the success visual feedback. | `1000` |
+
 ## 🚀 Production Publishing
 
 The container is available at [GitHub Packages](https://github.com/KidsLabDe/GamesLab-Benutzer-Anmeldung/pkgs/container/gameslab-benutzer-anmeldung).

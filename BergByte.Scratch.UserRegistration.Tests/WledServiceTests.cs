@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Json;
 using BergByte.Scratch.UserRegistration.Core.Models;
 using BergByte.Scratch.UserRegistration.Core.Services;
 using Microsoft.Extensions.Logging;
