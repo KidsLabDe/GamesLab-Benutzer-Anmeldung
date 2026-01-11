@@ -1,4 +1,5 @@
 using BergByte.Scratch.UserRegistration.Core.Helpers;
+using BergByte.Scratch.UserRegistration.Core.Models;
 using BergByte.Scratch.UserRegistration.Core.Services;
 using BergByte.Scratch.UserRegistration.Web.Components;
 using BergByte.Scratch.UserRegistration.Web.Services;
@@ -16,6 +17,8 @@ builder.Services.AddHostedService<ClassCleanupBackgroundService>();
 builder.Services.AddHttpClient<IScratchClient, ScratchClient>();
 builder.Services.AddSingleton<LabelRenderer>();
 builder.Services.AddSingleton<IProfanityFilter, ProfanityFilter>();
+builder.Services.Configure<WledConfig>(builder.Configuration.GetSection("Wled"));
+builder.Services.AddHttpClient<IWledService, WledService>();
 
 var app = builder.Build();
 

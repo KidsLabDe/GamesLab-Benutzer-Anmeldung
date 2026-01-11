@@ -27,6 +27,7 @@ public partial class Home
     [Inject] private BrotherRasterService RasterService { get; set; } = null!;
     [Inject] private PrintQueueService PrintQueue { get; set; } = null!;
     [Inject] private IScratchClient ScratchClient { get; set; } = null!;
+    [Inject] private IWledService WledService { get; set; } = null!;
     [Inject] private IClassSelectionService ClassSelectionService { get; set; } = null!;
     [Inject] private LabelRenderer LabelRenderer { get; set; } = null!;
     [Inject] private IProfanityFilter ProfanityFilter { get; set; } = null!;
@@ -140,6 +141,7 @@ public partial class Home
                 _isSuccess = true;
                 _isMentorMode = false;
                 _headerClickCount = 0;
+                _ = WledService.TriggerAccessGrantedAsync();
             }
             else
             {
