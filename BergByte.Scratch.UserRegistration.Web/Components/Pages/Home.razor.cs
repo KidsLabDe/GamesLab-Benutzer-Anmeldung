@@ -2,6 +2,7 @@ using BergByte.Scratch.UserRegistration.Core.Helpers;
 using BergByte.Scratch.UserRegistration.Core.Models;
 using BergByte.Scratch.UserRegistration.Core.Services;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
 using BergByte.Scratch.UserRegistration.Web.Services;
 
@@ -22,6 +23,9 @@ public partial class Home
     private bool _isShiftActive;
     private DateTime _lastInputAt = DateTime.MinValue;
     private bool _isSubmitting;
+    private int _printCount = 1;
+    private byte[]? _uploadedPngBytes;
+    private string? _uploadedFileName;
 
     [Inject] private ILogger<Home> Logger { get; set; } = null!;
     [Inject] private BrotherRasterService RasterService { get; set; } = null!;
@@ -31,6 +35,7 @@ public partial class Home
     [Inject] private IClassSelectionService ClassSelectionService { get; set; } = null!;
     [Inject] private LabelRenderer LabelRenderer { get; set; } = null!;
     [Inject] private IProfanityFilter ProfanityFilter { get; set; } = null!;
+    [Inject] private IConfiguration Configuration { get; set; } = null!;
 
     private IReadOnlyList<ScratchClass> _klassen = [];
     private string? _selectedKlassenId;
@@ -60,16 +65,17 @@ public partial class Home
         await JSRuntime.InvokeVoidAsync("startMatrixAnimation");
     }
 
-    private async Task OnSubmitAsync()
-    {
-        if (_isSubmitting)
-            return;
-
-        _isSubmitting = true;
-        var klassenId = ClassSelectionService.SelectedClass?.Id;
-
-        try
+    private async Task OnSubmitNameplateAsync() =>
+        await PrintHandler(async () =>
         {
+            var nameplateBytes = LabelRenderer.CreateNameplate(userName);
+            await HandlePrintQueueProgress(nameplateBytes);
+        });
+
+    private async Task OnSubmitAsync() =>
+        await PrintHandler(async () =>
+        {
+            var klassenId = ClassSelectionService.SelectedClass?.Id;
             if (string.IsNullOrWhiteSpace(userName))
             {
                 _message = "VORNAME FEHLT";
@@ -77,7 +83,7 @@ public partial class Home
                 return;
             }
 
-            if (ProfanityFilter.ContainsProfanity(userName))
+            if (!_isMentorMode && ProfanityFilter.ContainsProfanity(userName))
             {
                 _message = "NAME NICHT ERLAUBT";
                 userName = "";
@@ -85,82 +91,88 @@ public partial class Home
                 return;
             }
 
-            byte[]? pngBytes = null;
-            byte[] nameplateBytes;
-
-            if (_isMentorMode)
+            if (string.IsNullOrEmpty(klassenId))
             {
-                nameplateBytes = LabelRenderer.CreateNameplate(userName);
-            }
-            else
-            {
-                if (string.IsNullOrEmpty(klassenId))
-                {
-                    _message = "KLASSE FEHLT";
-                    _isSuccess = false;
-                    return;
-                }
-
-                var response = await ScratchClient.RegisterStudentAsync(klassenId, userName);
-                if (response == null)
-                {
-                    _message = "REGISTRATION FAILED";
-                    _isSuccess = false;
-                    return;
-                }
-
-                var emojis = response.EmojiCode.EnumerateRunes().Select(r => r.ToString()).ToList();
-                var className = ClassSelectionService.SelectedClass?.Name ?? "Scratch";
-
-                Logger.LogDebug("Creating labels for user '{UserName}' with {EmojiCount} emojis", userName, emojis.Count);
-                pngBytes = LabelRenderer.CreateLabel(emojis: emojis, className: className, userName: userName);
-                nameplateBytes = LabelRenderer.CreateNameplate(userName);
-            }
-
-            var queueProgress = new Progress<QueueUpdate>(update =>
-            {
-                _ = InvokeAsync(() =>
-                {
-                    switch (update.Status)
-                    {
-                        case QueueStatus.Waiting:
-                            _message = update.JobsAhead > 0
-                                ? $"Drucker belegt. Warteschlange: {update.JobsAhead} vor dir."
-                                : "Du bist als Nächstes dran.";
-                            _isSuccess = true;
-                            break;
-                        case QueueStatus.Printing:
-                            _message = "Deine Labels werden jetzt gedruckt...";
-                            _isSuccess = true;
-                            break;
-                    }
-
-                    StateHasChanged();
-                });
-            });
-
-            var result = await PrintQueue.EnqueueAsync(async () =>
-            {
-                if (pngBytes != null)
-                    await PrintLabelAsync(pngBytes);
-
-                await PrintLabelAsync(nameplateBytes);
-            }, queueProgress);
-
-            if (result.Success)
-            {
-                _message = $"IDENTITY VERIFIED: {userName}";
-                _isSuccess = true;
-                _isMentorMode = false;
-                _headerClickCount = 0;
-                _ = WledService.TriggerAccessGrantedAsync();
-            }
-            else
-            {
-                _message = "SYSTEM FAILURE";
+                _message = "KLASSE FEHLT";
                 _isSuccess = false;
-                Logger.LogError("Queued print failed: {Message}", result.ErrorMessage);
+                return;
             }
+
+            var response = await ScratchClient.RegisterStudentAsync(klassenId, userName);
+            if (response == null)
+            {
+                _message = "REGISTRATION FAILED";
+                _isSuccess = false;
+                return;
+            }
+
+            var emojis = response.EmojiCode.EnumerateRunes().Select(r => r.ToString()).ToList();
+            var className = ClassSelectionService.SelectedClass?.Name ?? "Scratch";
+            var baseUrl = Configuration["ScratchApi:BaseUrl"];
+
+            Logger.LogDebug("Creating labels for user '{UserName}' with {EmojiCount} emojis", userName, emojis.Count);
+            var pngBytes = LabelRenderer.CreateLabel(emojis: emojis, className: className, userName: userName, baseUrl: baseUrl);
+            var nameplateBytes = LabelRenderer.CreateNameplate(userName);
+
+            await HandlePrintQueueProgress(nameplateBytes, pngBytes);
+        });
+
+    private async Task OnFileChange(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file.ContentType != "image/png")
+        {
+            _message = "ONLY PNG ALLOWED";
+            _isSuccess = false;
+            return;
+        }
+
+        try
+        {
+            using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024); // 10MB limit
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            var rawBytes = ms.ToArray();
+            _uploadedPngBytes = LabelRenderer.ProcessUploadedImage(rawBytes);
+            _uploadedFileName = file.Name;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to upload PNG");
+            _message = "UPLOAD FAILED";
+            _isSuccess = false;
+        }
+    }
+
+    private async Task OnPrintUploadedPngAsync()
+    {
+        if (_uploadedPngBytes == null)
+        {
+            _message = "NO FILE UPLOADED";
+            _isSuccess = false;
+            return;
+        }
+
+        await PrintHandler(async () =>
+        {
+            for (int i = 0; i < _printCount; i++)
+            {
+                Logger.LogInformation("Printing uploaded PNG {FileName} (copy {Current}/{Total})", _uploadedFileName, i + 1, _printCount);
+                await PrintLabelAsync(_uploadedPngBytes);
+            }
+        });
+    }
+
+    private async Task PrintHandler(Func<Task> printAction)
+    {
+        if (_isSubmitting)
+            return;
+
+        _isSubmitting = true;
+
+        try
+        {
+            await printAction().ConfigureAwait(false);
         }
         catch (Exception e)
         {
@@ -170,15 +182,61 @@ public partial class Home
         }
         finally
         {
-            StateHasChanged();
+            await InvokeAsync(StateHasChanged);
             await Task.Delay(3000);
 
             _message = null;
             if (_isSuccess) userName = "";
-            StateHasChanged();
+            await InvokeAsync(StateHasChanged);
 
             await JSRuntime.InvokeVoidAsync("startMatrixAnimation");
             _isSubmitting = false;
+        }
+    }
+
+    private async Task HandlePrintQueueProgress(byte[] nameplateBytes, byte[]? pngBytes = null)
+    {
+        var queueProgress = new Progress<QueueUpdate>(update =>
+        {
+            _ = InvokeAsync(() =>
+            {
+                switch (update.Status)
+                {
+                    case QueueStatus.Waiting:
+                        _message = update.JobsAhead > 0
+                            ? $"Drucker belegt. Warteschlange: {update.JobsAhead} vor dir."
+                            : "Du bist als Nächstes dran.";
+                        _isSuccess = true;
+                        break;
+                    case QueueStatus.Printing:
+                        _message = "Deine Labels werden jetzt gedruckt...";
+                        _isSuccess = true;
+                        break;
+                }
+
+                StateHasChanged();
+            });
+        });
+
+        var result = await PrintQueue.EnqueueAsync(async () =>
+        {
+            if (pngBytes != null)
+                await PrintLabelAsync(pngBytes);
+
+            await PrintLabelAsync(nameplateBytes);
+        }, queueProgress);
+
+        if (result.Success)
+        {
+            _message = $"IDENTITY VERIFIED: {userName}";
+            _isSuccess = true;
+            _ = WledService.TriggerAccessGrantedAsync();
+        }
+        else
+        {
+            _message = "SYSTEM FAILURE";
+            _isSuccess = false;
+            Logger.LogError("Queued print failed: {Message}", result.ErrorMessage);
         }
     }
 
@@ -222,8 +280,17 @@ public partial class Home
         _isCapsLockActive = !_isCapsLockActive;
     }
 
+    private void ExitMentorMode()
+    {
+        _isMentorMode = false;
+        _headerClickCount = 0;
+    }
+
     private void OnHeaderClick()
     {
+        if (_isMentorMode)
+            return;
+
         _headerClickCount++;
         if (_headerClickCount >= 7)
         {

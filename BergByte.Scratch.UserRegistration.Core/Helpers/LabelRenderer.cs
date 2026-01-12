@@ -48,11 +48,14 @@ public class LabelRenderer(ILogger<LabelRenderer> logger)
     /// </summary>
     /// <param name="emojis">List of emoji characters to display on the label.</param>
     /// <param name="className">The class name to display at the top of the label.</param>
+    /// <param name="userName">The user's first name.</param>
+    /// <param name="baseUrl">The base URL of the scratch API for the website field.</param>
     /// <returns>PNG image data as byte array, optimized for monochrome thermal printing with Floyd-Steinberg dithering.</returns>
     public byte[] CreateLabel(
         IReadOnlyList<string> emojis,
         string className,
-        string userName)
+        string userName,
+        string? baseUrl = null)
     {
         logger.LogDebug("Creating label for user '{UserName}' in class '{ClassName}' with {EmojiCount} emojis", userName, className, emojis.Count);
 
@@ -119,21 +122,28 @@ public class LabelRenderer(ILogger<LabelRenderer> logger)
             float contentTop = margin;
             float fullHeight = height - 2 * margin;
 
-            // --- Row 1: Header (Class & Name) ---
-            float row1Height = fullHeight * 0.25f;
+            // --- Row 1: Header (Class, Name & Website) ---
+            float row1Height = fullHeight * 0.35f;
             var row1Rect = new SKRect(contentLeft, contentTop, contentRight, contentTop + row1Height);
 
             textPaint.Typeface = defaultTypeface;
-            textPaint.TextSize = (row1Height / 2f) * 0.8f;
+            textPaint.TextSize = (row1Height / 3f) * 0.8f;
 
-            var classRect = new SKRect(row1Rect.Left, row1Rect.Top, row1Rect.Right, row1Rect.Top + row1Height / 2f);
-            var nameRect = new SKRect(row1Rect.Left, row1Rect.Top + row1Height / 2f, row1Rect.Right, row1Rect.Bottom);
+            var classRect = new SKRect(row1Rect.Left, row1Rect.Top, row1Rect.Right, row1Rect.Top + row1Height / 3f);
+            var nameRect = new SKRect(row1Rect.Left, row1Rect.Top + row1Height / 3f, row1Rect.Right, row1Rect.Top + 2 * row1Height / 3f);
+            var websiteRect = new SKRect(row1Rect.Left, row1Rect.Top + 2 * row1Height / 3f, row1Rect.Right, row1Rect.Bottom);
 
             DrawTextCentered(canvas, textPaint, $"Klasse: {className}", classRect);
             DrawTextCentered(canvas, textPaint, $"Name: {userName}", nameRect);
 
+            if (!string.IsNullOrWhiteSpace(baseUrl))
+            {
+                var websiteText = $"Webseite: {baseUrl.TrimEnd('/')}";
+                DrawTextCentered(canvas, textPaint, websiteText, websiteRect);
+            }
+
             // --- Row 2: Emojis ---
-            float row2Height = fullHeight * 0.75f;
+            float row2Height = fullHeight * 0.65f;
             var row2Rect = new SKRect(contentLeft, contentTop + row1Height, contentRight,
                 contentTop + row1Height + row2Height);
 
@@ -356,6 +366,66 @@ public class LabelRenderer(ILogger<LabelRenderer> logger)
         {
             logger.LogError(ex, "Failed to apply Floyd-Steinberg dithering to {Width}x{Height} image", image.Width,
                 image.Height);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Processes an uploaded PNG image for thermal printing by scaling it to label size and applying dithering.
+    /// </summary>
+    /// <param name="imageBytes">The raw PNG data of the uploaded image.</param>
+    /// <returns>Processed PNG image data optimized for thermal printing.</returns>
+    public byte[] ProcessUploadedImage(byte[] imageBytes)
+    {
+        logger.LogDebug("Processing uploaded image for thermal printing. Input size: {SizeBytes} bytes", imageBytes.Length);
+
+        try
+        {
+            var width = MmToPx(62f);
+            var height = MmToPx(29f);
+
+            using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul));
+            var canvas = surface.Canvas;
+            canvas.Clear(SKColors.White);
+
+            using var sourceBitmap = SKBitmap.Decode(imageBytes);
+            if (sourceBitmap == null)
+            {
+                logger.LogError("Failed to decode uploaded image bytes");
+                throw new ArgumentException("Invalid image data", nameof(imageBytes));
+            }
+
+            // Calculate scaling to fit the label while maintaining aspect ratio
+            float scale = Math.Min((float)width / sourceBitmap.Width, (float)height / sourceBitmap.Height);
+            float targetWidth = sourceBitmap.Width * scale;
+            float targetHeight = sourceBitmap.Height * scale;
+            float x = (width - targetWidth) / 2f;
+            float y = (height - targetHeight) / 2f;
+
+            var destRect = new SKRect(x, y, x + targetWidth, y + targetHeight);
+            
+            using var paint = new SKPaint
+            {
+                IsAntialias = true,
+                FilterQuality = SKFilterQuality.High
+            };
+
+            canvas.DrawBitmap(sourceBitmap, destRect, paint);
+
+            // Apply dithering
+            using var snapshot = surface.Snapshot();
+            using var ditheredBitmap = ApplyFloydSteinbergDithering(snapshot);
+
+            // Encode to PNG
+            using var data = ditheredBitmap.Encode(SKEncodedImageFormat.Png, 100);
+            var result = data.ToArray();
+
+            logger.LogDebug("Image processed successfully. Result size: {SizeBytes} bytes", result.Length);
+            return result;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to process uploaded image");
             throw;
         }
     }

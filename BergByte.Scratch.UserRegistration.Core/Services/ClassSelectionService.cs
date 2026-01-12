@@ -1,4 +1,5 @@
 using BergByte.Scratch.UserRegistration.Core.Models;
+using Microsoft.Extensions.Logging;
 
 namespace BergByte.Scratch.UserRegistration.Core.Services;
 
@@ -10,17 +11,15 @@ public interface IClassSelectionService
     bool IsClassSelected => SelectedClass != null;
 }
 
-public class ClassSelectionService : IClassSelectionService
+public class ClassSelectionService(ILogger<ClassSelectionService> logger) : IClassSelectionService
 {
     public ScratchClass? SelectedClass { get; private set; }
     public bool IsClassSelected => SelectedClass != null;
 
     public void SelectClass(ScratchClass selectedClass)
     {
-        if (SelectedClass != null)
-            throw new InvalidOperationException("Class has already been selected and cannot be changed.");
-            
         SelectedClass = selectedClass;
+        logger.LogInformation("Switches class to {name} ({id})", selectedClass.Name, selectedClass.Id);
     }
 
     public void ClearSelection()

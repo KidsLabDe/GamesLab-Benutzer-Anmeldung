@@ -1,5 +1,6 @@
 using BergByte.Scratch.UserRegistration.Core.Services;
 using BergByte.Scratch.UserRegistration.Core.Models;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace BergByte.Scratch.UserRegistration.Tests;
@@ -10,7 +11,7 @@ public class ClassSelectionServiceTests
     public void SelectClass_SetsSelectedClass()
     {
         // Arrange
-        var service = new ClassSelectionService();
+        var service = new ClassSelectionService(new NullLogger<ClassSelectionService>());
         var scratchClass = new ScratchClass("1", "Test Class", []);
 
         // Act
@@ -25,7 +26,7 @@ public class ClassSelectionServiceTests
     public void SelectClass_ThrowsIfAlreadySelected()
     {
         // Arrange
-        var service = new ClassSelectionService();
+        var service = new ClassSelectionService(new NullLogger<ClassSelectionService>());
         var scratchClass1 = new ScratchClass("1", "Class 1", []);
         var scratchClass2 = new ScratchClass("2", "Class 2", []);
         service.SelectClass(scratchClass1);
@@ -38,7 +39,7 @@ public class ClassSelectionServiceTests
     public void ClearSelection_RemovesSelectedClass()
     {
         // Arrange
-        var service = new ClassSelectionService();
+        var service = new ClassSelectionService(new NullLogger<ClassSelectionService>());
         var scratchClass = new ScratchClass("1", "Test Class", []);
         service.SelectClass(scratchClass);
 
@@ -54,7 +55,7 @@ public class ClassSelectionServiceTests
     public void ClearSelection_AllowsNewSelection()
     {
         // Arrange
-        var service = new ClassSelectionService();
+        var service = new ClassSelectionService(new NullLogger<ClassSelectionService>());
         var scratchClass1 = new ScratchClass("1", "Class 1", []);
         var scratchClass2 = new ScratchClass("2", "Class 2", []);
         service.SelectClass(scratchClass1);
