@@ -51,9 +51,10 @@ public class LabelRenderer(ILogger<LabelRenderer> logger)
     /// <returns>PNG image data as byte array, optimized for monochrome thermal printing with Floyd-Steinberg dithering.</returns>
     public byte[] CreateLabel(
         IReadOnlyList<string> emojis,
-        string className)
+        string className,
+        string userName)
     {
-        logger.LogDebug("Creating label for class '{ClassName}' with {EmojiCount} emojis", className, emojis.Count);
+        logger.LogDebug("Creating label for user '{UserName}' in class '{ClassName}' with {EmojiCount} emojis", userName, className, emojis.Count);
 
         if (emojis == null || emojis.Count == 0)
         {
@@ -118,17 +119,21 @@ public class LabelRenderer(ILogger<LabelRenderer> logger)
             float contentTop = margin;
             float fullHeight = height - 2 * margin;
 
-            // --- Row 1: Class Name ---
-            float row1Height = fullHeight * 0.15f; // Even smaller class name
+            // --- Row 1: Header (Class & Name) ---
+            float row1Height = fullHeight * 0.25f;
             var row1Rect = new SKRect(contentLeft, contentTop, contentRight, contentTop + row1Height);
 
             textPaint.Typeface = defaultTypeface;
-            textPaint.TextSize = row1Height * 0.8f;
+            textPaint.TextSize = (row1Height / 2f) * 0.8f;
 
-            DrawTextCentered(canvas, textPaint, $"Klasse: {className}", row1Rect);
+            var classRect = new SKRect(row1Rect.Left, row1Rect.Top, row1Rect.Right, row1Rect.Top + row1Height / 2f);
+            var nameRect = new SKRect(row1Rect.Left, row1Rect.Top + row1Height / 2f, row1Rect.Right, row1Rect.Bottom);
+
+            DrawTextCentered(canvas, textPaint, $"Klasse: {className}", classRect);
+            DrawTextCentered(canvas, textPaint, $"Name: {userName}", nameRect);
 
             // --- Row 2: Emojis ---
-            float row2Height = fullHeight * 0.85f;
+            float row2Height = fullHeight * 0.75f;
             var row2Rect = new SKRect(contentLeft, contentTop + row1Height, contentRight,
                 contentTop + row1Height + row2Height);
 

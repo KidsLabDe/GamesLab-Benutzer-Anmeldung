@@ -77,7 +77,7 @@ public partial class Home
                 return;
             }
 
-            if (!_isMentorMode && ProfanityFilter.ContainsProfanity(userName))
+            if (ProfanityFilter.ContainsProfanity(userName))
             {
                 _message = "NAME NICHT ERLAUBT";
                 userName = "";
@@ -85,27 +85,37 @@ public partial class Home
                 return;
             }
 
-            if (string.IsNullOrEmpty(klassenId))
+            byte[]? pngBytes = null;
+            byte[] nameplateBytes;
+
+            if (_isMentorMode)
             {
-                _message = "KLASSE FEHLT";
-                _isSuccess = false;
-                return;
+                nameplateBytes = LabelRenderer.CreateNameplate(userName);
             }
-
-            var response = await ScratchClient.RegisterStudentAsync(klassenId, userName);
-            if (response == null)
+            else
             {
-                _message = "REGISTRATION FAILED";
-                _isSuccess = false;
-                return;
+                if (string.IsNullOrEmpty(klassenId))
+                {
+                    _message = "KLASSE FEHLT";
+                    _isSuccess = false;
+                    return;
+                }
+
+                var response = await ScratchClient.RegisterStudentAsync(klassenId, userName);
+                if (response == null)
+                {
+                    _message = "REGISTRATION FAILED";
+                    _isSuccess = false;
+                    return;
+                }
+
+                var emojis = response.EmojiCode.EnumerateRunes().Select(r => r.ToString()).ToList();
+                var className = ClassSelectionService.SelectedClass?.Name ?? "Scratch";
+
+                Logger.LogDebug("Creating labels for user '{UserName}' with {EmojiCount} emojis", userName, emojis.Count);
+                pngBytes = LabelRenderer.CreateLabel(emojis: emojis, className: className, userName: userName);
+                nameplateBytes = LabelRenderer.CreateNameplate(userName);
             }
-
-            var emojis = response.EmojiCode.EnumerateRunes().Select(r => r.ToString()).ToList();
-            var className = ClassSelectionService.SelectedClass?.Name ?? "Scratch";
-
-            Logger.LogDebug("Creating labels for user '{UserName}' with {EmojiCount} emojis", userName, emojis.Count);
-            var pngBytes = LabelRenderer.CreateLabel(emojis: emojis, className: className);
-            var nameplateBytes = LabelRenderer.CreateNameplate(userName);
 
             var queueProgress = new Progress<QueueUpdate>(update =>
             {
@@ -131,7 +141,9 @@ public partial class Home
 
             var result = await PrintQueue.EnqueueAsync(async () =>
             {
-                await PrintLabelAsync(pngBytes);
+                if (pngBytes != null)
+                    await PrintLabelAsync(pngBytes);
+
                 await PrintLabelAsync(nameplateBytes);
             }, queueProgress);
 
@@ -219,7 +231,7 @@ public partial class Home
             _headerClickCount = 0;
             if (_isMentorMode)
             {
-                Logger.LogInformation("Mentor bypass mode activated");
+                Logger.LogInformation("Mentor mode (nameplate only) activated");
             }
         }
     }

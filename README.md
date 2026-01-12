@@ -104,13 +104,14 @@ docker compose up --build -d
 
 The included `compose.yaml` maps `/dev/usb/lp0` into the container and publishes port `8080`. If your printer appears under a different device path, update the `devices` entry accordingly.
 
-## 👨‍🏫 Mentor Mode (Profanity Bypass)
+## 👨‍🏫 Mentor Mode (Guest Labels)
 
-If a legitimate name is blocked by the profanity filter (e.g., names containing "ass" or "arsch"), mentors can bypass the check:
+If you need to print a nameplate label without registering an account (e.g., for guests or mentors):
 
-1.  Navigate to the registration screen.
-2.  Click/Tap the **"SYSTEM ACCESS"** header **7 times**.
+1.  Select any class.
+2.  **Click 7 times** on the "SYSTEM ACCESS" header.
 3.  The header will turn **blue with an underline** to indicate Mentor Mode is active.
-4.  Submit the registration.
+4.  Enter the name and click "Anmelden".
+5.  A nameplate label will be printed. No account will be registered and no emoji labels will be printed.
 
-> **Note:** Mentor Mode is automatically deactivated after each successful registration to ensure the filter remains active for subsequent students.
+> **Note:** Mentor Mode is automatically deactivated after each successful label print.
