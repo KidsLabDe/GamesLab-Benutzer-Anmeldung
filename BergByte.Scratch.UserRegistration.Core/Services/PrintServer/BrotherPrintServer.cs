@@ -37,10 +37,10 @@ public class BrotherPrintServer
     {
         public int W; // width in pixels (number of bits per row)
         public int H; // height in rows
-        public byte[] Data; // packed 1bpp, row-major, rows of ceil(W/8) bytes
+        public required byte[] Data; // packed 1bpp, row-major, rows of ceil(W/8) bytes
     }
 
-    private static FileStream _printerStream;
+    private static FileStream? _printerStream;
 
     private static FileStream Ql570Open(string path)
     {
@@ -100,7 +100,7 @@ public class BrotherPrintServer
                 writer.Write((byte)'z');
                 writer.Write(f1);
                 writer.Write(f2);
-                writer.Write(paperParams[0]);
+                writer.Write(paperParams![0]);
                 writer.Write(paperParams[1]);
                 writer.Write(paperParams[2]);
                 writer.Write(paperParams[3]);
@@ -193,8 +193,8 @@ public class BrotherPrintServer
         if (_printerStream == null)
             Abort("Printer not opened.");
 
-        _printerStream.WriteByte(0x00);
-        _printerStream.Flush();
+        _printerStream!.WriteByte(0x00);
+        _printerStream!.Flush();
     }
 
     /// <summary>
@@ -223,7 +223,7 @@ public class BrotherPrintServer
                 Abort("Failed to decode PNG with SkiaSharp.");
             }
 
-            int width = bmp.Width;
+            int width = bmp!.Width;
             int height = bmp.Height;
 
             // NO rotation, Horizontal Mirroring:

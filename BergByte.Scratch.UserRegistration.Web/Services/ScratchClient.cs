@@ -5,9 +5,9 @@ namespace BergByte.Scratch.UserRegistration.Web.Services;
 
 public class StudentRegistrationResponse
 {
-    [JsonPropertyName("id")] public string Id { get; set; }
-    [JsonPropertyName("name")] public string Name { get; set; }
-    [JsonPropertyName("emoji_code")] public string EmojiCode { get; set; }
+    [JsonPropertyName("id")] public required string Id { get; set; }
+    [JsonPropertyName("name")] public required string Name { get; set; }
+    [JsonPropertyName("emoji_code")] public required string EmojiCode { get; set; }
 }
 
 public interface IScratchClient

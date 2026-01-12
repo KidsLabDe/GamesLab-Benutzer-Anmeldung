@@ -95,9 +95,11 @@ public class LabelRenderer(ILogger<LabelRenderer> logger)
             using var textPaint = new SKPaint
             {
                 Color = SKColors.Black,
-                IsAntialias = true,
-                TextAlign = SKTextAlign.Left,
-                SubpixelText = true
+                IsAntialias = true
+            };
+            using var textFont = new SKFont
+            {
+                Subpixel = true
             };
 
             // Load an emoji-capable font. On Linux, "Noto Color Emoji" is standard.
@@ -126,20 +128,20 @@ public class LabelRenderer(ILogger<LabelRenderer> logger)
             float row1Height = fullHeight * 0.35f;
             var row1Rect = new SKRect(contentLeft, contentTop, contentRight, contentTop + row1Height);
 
-            textPaint.Typeface = defaultTypeface;
-            textPaint.TextSize = (row1Height / 3f) * 0.8f;
+            textFont.Typeface = defaultTypeface;
+            textFont.Size = (row1Height / 3f) * 0.8f;
 
             var classRect = new SKRect(row1Rect.Left, row1Rect.Top, row1Rect.Right, row1Rect.Top + row1Height / 3f);
             var nameRect = new SKRect(row1Rect.Left, row1Rect.Top + row1Height / 3f, row1Rect.Right, row1Rect.Top + 2 * row1Height / 3f);
             var websiteRect = new SKRect(row1Rect.Left, row1Rect.Top + 2 * row1Height / 3f, row1Rect.Right, row1Rect.Bottom);
 
-            DrawTextCentered(canvas, textPaint, $"Klasse: {className}", classRect);
-            DrawTextCentered(canvas, textPaint, $"Name: {userName}", nameRect);
+            DrawTextCentered(canvas, textPaint, textFont, $"Klasse: {className}", classRect);
+            DrawTextCentered(canvas, textPaint, textFont, $"Name: {userName}", nameRect);
 
             if (!string.IsNullOrWhiteSpace(baseUrl))
             {
                 var websiteText = $"Webseite: {baseUrl.TrimEnd('/')}";
-                DrawTextCentered(canvas, textPaint, websiteText, websiteRect);
+                DrawTextCentered(canvas, textPaint, textFont, websiteText, websiteRect);
             }
 
             // --- Row 2: Emojis ---
@@ -147,40 +149,40 @@ public class LabelRenderer(ILogger<LabelRenderer> logger)
             var row2Rect = new SKRect(contentLeft, contentTop + row1Height, contentRight,
                 contentTop + row1Height + row2Height);
 
-            textPaint.Typeface = emojiTypeface ?? defaultTypeface;
+            textFont.Typeface = emojiTypeface ?? defaultTypeface;
 
-            var emojiText = string.Join("", emojis);
+            var emojiText = string.Join("", (emojis ?? Array.Empty<string>()).Where(e => e != null));
             logger.LogTrace("Rendering emoji text: {EmojiText}", emojiText);
 
             // Find best text size for emojis
             // We start with a large size and scale down until it fits the width
             float fontSize = row2Height * 1.2f; // Emojis can often be larger than the nominal font size height
-            textPaint.TextSize = fontSize;
+            textFont.Size = fontSize;
 
-            float textWidth = textPaint.MeasureText(emojiText);
+            float textWidth = textFont.MeasureText(emojiText);
             float maxWidth = row2Rect.Width;
 
             while (textWidth > maxWidth && fontSize > 10)
             {
                 fontSize -= 2f;
-                textPaint.TextSize = fontSize;
-                textWidth = textPaint.MeasureText(emojiText);
+                textFont.Size = fontSize;
+                textWidth = textFont.MeasureText(emojiText);
             }
 
             // Also ensure it doesn't exceed row height significantly
-            var metrics = textPaint.FontMetrics;
+            var metrics = textFont.Metrics;
             float textHeight = metrics.Descent - metrics.Ascent;
             while (textHeight > row2Rect.Height && fontSize > 10)
             {
                 fontSize -= 2f;
-                textPaint.TextSize = fontSize;
-                metrics = textPaint.FontMetrics;
+                textFont.Size = fontSize;
+                metrics = textFont.Metrics;
                 textHeight = metrics.Descent - metrics.Ascent;
             }
 
             logger.LogTrace("Final emoji font size: {FontSize}px", fontSize);
 
-            DrawTextCentered(canvas, textPaint, emojiText, row2Rect);
+            DrawTextCentered(canvas, textPaint, textFont, emojiText, row2Rect);
 
             // --- Apply Halftoning (Floyd-Steinberg Dithering) ---
             logger.LogDebug("Applying Floyd-Steinberg dithering for thermal printer optimization");
@@ -406,11 +408,11 @@ public class LabelRenderer(ILogger<LabelRenderer> logger)
             
             using var paint = new SKPaint
             {
-                IsAntialias = true,
-                FilterQuality = SKFilterQuality.High
+                IsAntialias = true
             };
 
-            canvas.DrawBitmap(sourceBitmap, destRect, paint);
+            using var sourceImage = SKImage.FromBitmap(sourceBitmap);
+            canvas.DrawImage(sourceImage, destRect, SKSamplingOptions.Default, paint);
 
             // Apply dithering
             using var snapshot = surface.Snapshot();
@@ -437,17 +439,17 @@ public class LabelRenderer(ILogger<LabelRenderer> logger)
         return (byte)value;
     }
 
-    private static void DrawTextCentered(SKCanvas canvas, SKPaint paint, string text, SKRect containerRect)
+    private static void DrawTextCentered(SKCanvas canvas, SKPaint paint, SKFont font, string text, SKRect containerRect)
     {
         var trimmedText = text.TrimEnd('\uFE0F');
-        var textWidth = paint.MeasureText(trimmedText);
-        var fontMetrics = paint.FontMetrics;
+        var textWidth = font.MeasureText(trimmedText);
+        var fontMetrics = font.Metrics;
         var textHeight = fontMetrics.Descent - fontMetrics.Ascent;
 
         var x = containerRect.Left + (containerRect.Width - textWidth) / 2f;
         var y = containerRect.Top + (containerRect.Height + textHeight) / 2f - fontMetrics.Descent;
 
-        canvas.DrawText(trimmedText, x, y, paint);
+        canvas.DrawText(trimmedText, x, y, SKTextAlign.Left, font, paint);
     }
 
     /// <summary>
@@ -509,37 +511,39 @@ public class LabelRenderer(ILogger<LabelRenderer> logger)
             {
                 Color = SKColors.Black,
                 IsAntialias = true,
-                Style = SKPaintStyle.Fill,
-                TextAlign = SKTextAlign.Center,
+                Style = SKPaintStyle.Fill
+            };
+            using var textFont = new SKFont
+            {
                 Typeface = SKTypeface.Default
             };
 
             // Try to fit text on one line first
             var maxTextWidth = contentRect.Width;
             var initialTextSize = height * 0.4f;
-            textPaint.TextSize = initialTextSize;
+            textFont.Size = initialTextSize;
 
-            var textWidth = textPaint.MeasureText(name);
+            var textWidth = textFont.MeasureText(name);
 
             if (textWidth <= maxTextWidth)
             {
                 // Scale up if it's too small
-                while (textWidth < maxTextWidth * 0.9f && textPaint.TextSize < height * 0.6f)
+                while (textWidth < maxTextWidth * 0.9f && textFont.Size < height * 0.6f)
                 {
-                    textPaint.TextSize += 1f;
-                    textWidth = textPaint.MeasureText(name);
+                    textFont.Size += 1f;
+                    textWidth = textFont.MeasureText(name);
                 }
 
                 // Scale down if it's too big
-                while (textWidth > maxTextWidth && textPaint.TextSize > 10)
+                while (textWidth > maxTextWidth && textFont.Size > 10)
                 {
-                    textPaint.TextSize -= 1f;
-                    textWidth = textPaint.MeasureText(name);
+                    textFont.Size -= 1f;
+                    textWidth = textFont.MeasureText(name);
                 }
 
-                var fontMetrics = textPaint.FontMetrics;
+                var fontMetrics = textFont.Metrics;
                 var textY = height / 2f - (fontMetrics.Ascent + fontMetrics.Descent) / 2f;
-                canvas.DrawText(name, width / 2f, textY, textPaint);
+                canvas.DrawText(name, width / 2f, textY, SKTextAlign.Center, textFont, textPaint);
             }
             else
             {
@@ -552,42 +556,42 @@ public class LabelRenderer(ILogger<LabelRenderer> logger)
                     var line1 = string.Join(" ", parts[..mid]);
                     var line2 = string.Join(" ", parts[mid..]);
 
-                    textPaint.TextSize = height * 0.3f;
+                    textFont.Size = height * 0.3f;
 
                     // Adjust size for both lines to fit
                     void ScaleToFit(string l1, string l2)
                     {
-                        while ((textPaint.MeasureText(l1) > maxTextWidth || textPaint.MeasureText(l2) > maxTextWidth) &&
-                               textPaint.TextSize > 10)
+                        while ((textFont.MeasureText(l1) > maxTextWidth || textFont.MeasureText(l2) > maxTextWidth) &&
+                               textFont.Size > 10)
                         {
-                            textPaint.TextSize -= 1f;
+                            textFont.Size -= 1f;
                         }
                     }
 
                     ScaleToFit(line1, line2);
 
-                    var fontMetrics = textPaint.FontMetrics;
+                    var fontMetrics = textFont.Metrics;
                     var lineHeight = fontMetrics.Descent - fontMetrics.Ascent;
                     var totalTextHeight = lineHeight * 1.2f;
 
                     var y1 = height / 2f - (totalTextHeight / 2f) - fontMetrics.Ascent;
                     var y2 = y1 + lineHeight;
 
-                    canvas.DrawText(line1, width / 2f, y1, textPaint);
-                    canvas.DrawText(line2, width / 2f, y2, textPaint);
+                    canvas.DrawText(line1, width / 2f, y1, SKTextAlign.Center, textFont, textPaint);
+                    canvas.DrawText(line2, width / 2f, y2, SKTextAlign.Center, textFont, textPaint);
                 }
                 else
                 {
                     // Single long word, just scale down
-                    while (textWidth > maxTextWidth && textPaint.TextSize > 10)
+                    while (textWidth > maxTextWidth && textFont.Size > 10)
                     {
-                        textPaint.TextSize -= 1f;
-                        textWidth = textPaint.MeasureText(name);
+                        textFont.Size -= 1f;
+                        textWidth = textFont.MeasureText(name);
                     }
 
-                    var fontMetrics = textPaint.FontMetrics;
+                    var fontMetrics = textFont.Metrics;
                     var textY = height / 2f - (fontMetrics.Ascent + fontMetrics.Descent) / 2f;
-                    canvas.DrawText(name, width / 2f, textY, textPaint);
+                    canvas.DrawText(name, width / 2f, textY, SKTextAlign.Center, textFont, textPaint);
                 }
             }
 
