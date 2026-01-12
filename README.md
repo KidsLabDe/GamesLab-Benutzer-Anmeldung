@@ -93,7 +93,7 @@ Single container workflow for raw USB printing (no additional services required)
 docker run --rm \
     -p 8080:8080 \
     --device /dev/usb/lp0:/dev/usb/lp0:rwm \
-    ghcr.io/kidslabde/gameslab-benutzer-anmeldung:master
+    ghcr.io/kidslabde/gameslab-benutzer-anmeldung:latest
 ```
 *Note: The `:rwm` flag grants read, write, and mknod permissions to the device.*
 

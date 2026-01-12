@@ -21,7 +21,7 @@
                     <select @bind="_selectedKlassenId" class="matrix-input matrix-select">
                         @foreach (var klasse in _klassen)
                         {
-                            <option value="@klasse.Id">@klasse.Name</option>
+                            <option value="@klasse.Id">@klasse.Name (@string.Join(", ", klasse.Lehrer))</option>
                         }
                     </select>
                 </div>

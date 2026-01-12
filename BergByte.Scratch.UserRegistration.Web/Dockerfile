@@ -25,7 +25,13 @@ ARG BUILD_CONFIGURATION=Release
 RUN dotnet publish "./BergByte.Scratch.UserRegistration.Web.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
 
 FROM base AS final
+ARG TARGETARCH
 WORKDIR /app
 COPY --from=publish /app/publish .
+
+LABEL org.opencontainers.image.source="https://github.com/KidsLabDe/GamesLab-Benutzer-Anmeldung"
+LABEL org.opencontainers.image.description="Matrix Registration System for Brother QL printers"
+LABEL org.opencontainers.image.licenses="MIT"
+LABEL org.opencontainers.image.architecture=$TARGETARCH
 
 ENTRYPOINT ["dotnet", "BergByte.Scratch.UserRegistration.Web.dll"]
