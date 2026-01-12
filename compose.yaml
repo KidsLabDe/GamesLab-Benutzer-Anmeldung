@@ -7,11 +7,12 @@
     container_name: bergbyte-scratch-userregistration
     ports:
       - "8080:8080"
+    user: root
     environment:
       # Override via .env or environment to point at your scratch api service
       - ScratchApi__BaseUrl=${SCRATCH_API_BASEURL:-https://localhost:8080/}
       - ScratchApi__ApiKey=${SCRATCH_API_APIKEY:-}
-      - Wled__IsEnabled=${WLED_ENABLED:-true}
+      - Wled__IsEnabled=${WLED_ENABLED:-false}
       - Wled__IpAddress=${WLED_IP:-192.168.178.163}
       - Wled__SuccessPreset=${WLED_SUCCESS_PRESET:-2}
       - Wled__DefaultPreset=${WLED_DEFAULT_PRESET:-1}

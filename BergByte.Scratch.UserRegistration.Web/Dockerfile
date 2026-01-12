@@ -30,7 +30,7 @@ WORKDIR /app
 COPY --from=publish /app/publish .
 
 LABEL org.opencontainers.image.source="https://github.com/KidsLabDe/GamesLab-Benutzer-Anmeldung"
-LABEL org.opencontainers.image.description="Matrix Registration System for Brother QL printers"
+LABEL org.opencontainers.image.description="Ameldesystem für Tablets und PC auf der gameslab.kidslab.de Webseite"
 LABEL org.opencontainers.image.licenses="MIT"
 LABEL org.opencontainers.image.architecture=$TARGETARCH
 

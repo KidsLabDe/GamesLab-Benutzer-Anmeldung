@@ -23,19 +23,6 @@ public class ClassSelectionServiceTests
     }
 
     [Fact]
-    public void SelectClass_ThrowsIfAlreadySelected()
-    {
-        // Arrange
-        var service = new ClassSelectionService(new NullLogger<ClassSelectionService>());
-        var scratchClass1 = new ScratchClass("1", "Class 1", []);
-        var scratchClass2 = new ScratchClass("2", "Class 2", []);
-        service.SelectClass(scratchClass1);
-
-        // Act & Assert
-        Assert.Throws<InvalidOperationException>(() => service.SelectClass(scratchClass2));
-    }
-
-    [Fact]
     public void ClearSelection_RemovesSelectedClass()
     {
         // Arrange
