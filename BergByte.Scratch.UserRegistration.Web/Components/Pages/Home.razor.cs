@@ -1,24 +1,28 @@
 using BergByte.Scratch.UserRegistration.Core.Helpers;
 using BergByte.Scratch.UserRegistration.Core.Models;
 using BergByte.Scratch.UserRegistration.Core.Services;
+using BergByte.Scratch.UserRegistration.Web.Services;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Forms;
 using Microsoft.JSInterop;
-using BergByte.Scratch.UserRegistration.Web.Services;
 
 namespace BergByte.Scratch.UserRegistration.Web.Components.Pages;
 
-public partial class Home
+public partial class Home : IAsyncDisposable
 {
-    private string userName = "";
+    private const int MentorModeClickThreshold = 7;
+    private const int MaxFileUploadSizeMb = 10;
+
+    private static readonly string[] KeyboardRow1 = ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"];
+    private static readonly string[] KeyboardRow2 = ["A", "S", "D", "F", "G", "H", "J", "K", "L"];
+    private static readonly string[] KeyboardRow3 = ["Z", "X", "C", "V", "B", "N", "M", "-", "'"];
+    private static readonly TimeSpan InputDebounceWindow = TimeSpan.FromMilliseconds(150);
+
+    private string _userName = string.Empty;
     private string? _message;
     private bool _isSuccess;
     private bool _isMentorMode;
     private int _headerClickCount;
-    private readonly string[] _keyboardRow1 = ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"];
-    private readonly string[] _keyboardRow2 = ["A", "S", "D", "F", "G", "H", "J", "K", "L"];
-    private readonly string[] _keyboardRow3 = ["Z", "X", "C", "V", "B", "N", "M", "-", "'"];
-    private readonly TimeSpan _inputDebounceWindow = TimeSpan.FromMilliseconds(150);
     private bool _isCapsLockActive;
     private bool _isShiftActive;
     private DateTime _lastInputAt = DateTime.MinValue;
@@ -26,6 +30,11 @@ public partial class Home
     private int _printCount = 1;
     private byte[]? _uploadedPngBytes;
     private string? _uploadedFileName;
+    private bool _isCoarsePointer;
+    private DotNetObjectReference<Home>? _dotNetReference;
+    private IJSObjectReference? _jsModule;
+    private IReadOnlyList<ScratchClass> _classes = [];
+    private string? _selectedClassId;
 
     [Inject] private ILogger<Home> Logger { get; set; } = null!;
     [Inject] private BrotherRasterService RasterService { get; set; } = null!;
@@ -36,73 +45,57 @@ public partial class Home
     [Inject] private LabelRenderer LabelRenderer { get; set; } = null!;
     [Inject] private IProfanityFilter ProfanityFilter { get; set; } = null!;
     [Inject] private IConfiguration Configuration { get; set; } = null!;
-
-    private IReadOnlyList<ScratchClass> _klassen = [];
-    private string? _selectedKlassenId;
+    [Inject] private IJSRuntime JSRuntime { get; set; } = null!;
 
     protected override async Task OnInitializedAsync()
     {
-        _klassen = await ScratchClient.GetKlassenAsync();
-        _selectedKlassenId = ClassSelectionService.SelectedClass?.Id ?? _klassen.FirstOrDefault()?.Id;
+        _classes = await ScratchClient.GetKlassenAsync();
+        _selectedClassId = ClassSelectionService.SelectedClass?.Id ?? _classes.FirstOrDefault()?.Id;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        _jsModule = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Home.razor.js");
+        _isCoarsePointer = await _jsModule.InvokeAsync<bool>("isCoarsePointer");
+        _dotNetReference = DotNetObjectReference.Create(this);
+        await _jsModule.InvokeVoidAsync("watchCoarsePointer", _dotNetReference);
+        StateHasChanged();
+        await _jsModule.InvokeVoidAsync("startMatrixAnimation");
     }
 
     private void OnCommitClass()
     {
-        var selectedClass = _klassen.FirstOrDefault(k => k.Id == _selectedKlassenId);
-        if (selectedClass != null)
+        var selectedClass = _classes.FirstOrDefault(k => k.Id == _selectedClassId);
+        if (selectedClass is not null)
         {
             ClassSelectionService.SelectClass(selectedClass);
         }
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        await base.OnAfterRenderAsync(firstRender);
-
-        if (!firstRender)
-            return;
-
-        await JSRuntime.InvokeVoidAsync("startMatrixAnimation");
-    }
-
     private async Task OnSubmitNameplateAsync() =>
-        await PrintHandler(async () =>
+        await PrintHandlerAsync(async () =>
         {
-            var nameplateBytes = LabelRenderer.CreateNameplate(userName);
-            await HandlePrintQueueProgress(nameplateBytes);
+            var nameplateBytes = LabelRenderer.CreateNameplate(_userName);
+            await HandlePrintQueueProgressAsync(nameplateBytes);
         });
 
     private async Task OnSubmitAsync() =>
-        await PrintHandler(async () =>
+        await PrintHandlerAsync(async () =>
         {
-            var klassenId = ClassSelectionService.SelectedClass?.Id;
-            if (string.IsNullOrWhiteSpace(userName))
-            {
-                _message = "VORNAME FEHLT";
-                _isSuccess = false;
+            if (!ValidateInput(out var classId))
                 return;
-            }
 
-            if (!_isMentorMode && ProfanityFilter.ContainsProfanity(userName))
-            {
-                _message = "NAME NICHT ERLAUBT";
-                userName = "";
-                _isSuccess = false;
-                return;
-            }
+            _message = "Requesting Access...";
+            _isSuccess = true;
+            await InvokeAsync(StateHasChanged);
 
-            if (string.IsNullOrEmpty(klassenId))
+            var response = await ScratchClient.RegisterStudentAsync(classId!, _userName);
+            if (response is null)
             {
-                _message = "KLASSE FEHLT";
-                _isSuccess = false;
-                return;
-            }
-
-            var response = await ScratchClient.RegisterStudentAsync(klassenId, userName);
-            if (response == null)
-            {
-                _message = "REGISTRATION FAILED";
-                _isSuccess = false;
+                SetErrorMessage("REGISTRATION FAILED");
                 return;
             }
 
@@ -110,26 +103,27 @@ public partial class Home
             var className = ClassSelectionService.SelectedClass?.Name ?? "Scratch";
             var baseUrl = Configuration["ScratchApi:BaseUrl"];
 
-            Logger.LogDebug("Creating labels for user '{UserName}' with {EmojiCount} emojis", userName, emojis.Count);
-            var pngBytes = LabelRenderer.CreateLabel(emojis: emojis, className: className, userName: userName, baseUrl: baseUrl);
-            var nameplateBytes = LabelRenderer.CreateNameplate(userName);
+            Logger.LogDebug("Creating labels for user '{UserName}' with {EmojiCount} emojis", _userName, emojis.Count);
+            var pngBytes = LabelRenderer.CreateLabel(emojis: emojis, className: className, userName: _userName,
+                baseUrl: baseUrl);
+            var nameplateBytes = LabelRenderer.CreateNameplate(_userName);
 
-            await HandlePrintQueueProgress(nameplateBytes, pngBytes);
+            await HandlePrintQueueProgressAsync(nameplateBytes, pngBytes);
         });
 
-    private async Task OnFileChange(InputFileChangeEventArgs e)
+    private async Task OnFileChangeAsync(InputFileChangeEventArgs e)
     {
         var file = e.File;
         if (file.ContentType != "image/png")
         {
-            _message = "ONLY PNG ALLOWED";
-            _isSuccess = false;
+            SetErrorMessage("ONLY PNG ALLOWED");
             return;
         }
 
         try
         {
-            using var stream = file.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024); // 10MB limit
+            const long maxFileSize = MaxFileUploadSizeMb * 1024 * 1024;
+            await using var stream = file.OpenReadStream(maxAllowedSize: maxFileSize);
             using var ms = new MemoryStream();
             await stream.CopyToAsync(ms);
             var rawBytes = ms.ToArray();
@@ -139,31 +133,30 @@ public partial class Home
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to upload PNG");
-            _message = "UPLOAD FAILED";
-            _isSuccess = false;
+            SetErrorMessage("UPLOAD FAILED");
         }
     }
 
     private async Task OnPrintUploadedPngAsync()
     {
-        if (_uploadedPngBytes == null)
+        if (_uploadedPngBytes is null)
         {
-            _message = "NO FILE UPLOADED";
-            _isSuccess = false;
+            SetErrorMessage("NO FILE UPLOADED");
             return;
         }
 
-        await PrintHandler(async () =>
+        await PrintHandlerAsync(async () =>
         {
-            for (int i = 0; i < _printCount; i++)
+            for (var i = 0; i < _printCount; i++)
             {
-                Logger.LogInformation("Printing uploaded PNG {FileName} (copy {Current}/{Total})", _uploadedFileName, i + 1, _printCount);
+                Logger.LogInformation("Printing uploaded PNG {FileName} (copy {Current}/{Total})", _uploadedFileName,
+                    i + 1, _printCount);
                 await PrintLabelAsync(_uploadedPngBytes);
             }
         });
     }
 
-    private async Task PrintHandler(Func<Task> printAction)
+    private async Task PrintHandlerAsync(Func<Task> printAction)
     {
         if (_isSubmitting)
             return;
@@ -172,55 +165,55 @@ public partial class Home
 
         try
         {
-            await printAction().ConfigureAwait(false);
+            await printAction();
         }
         catch (Exception e)
         {
             Logger.LogError(e, "Error printing label");
-            _message = "SYSTEM FAILURE";
-            _isSuccess = false;
+            SetErrorMessage("SYSTEM FAILURE");
         }
         finally
         {
             await InvokeAsync(StateHasChanged);
             await Task.Delay(3000);
 
+             if (_isSuccess)
+                _userName = string.Empty;
+
             _message = null;
-            if (_isSuccess) userName = "";
+            _isSuccess = false;
+
             await InvokeAsync(StateHasChanged);
 
-            await JSRuntime.InvokeVoidAsync("startMatrixAnimation");
+            if (_jsModule is not null)
+                await _jsModule.InvokeVoidAsync("startMatrixAnimation");
+
             _isSubmitting = false;
         }
     }
 
-    private async Task HandlePrintQueueProgress(byte[] nameplateBytes, byte[]? pngBytes = null)
+    private async Task HandlePrintQueueProgressAsync(byte[] nameplateBytes, byte[]? pngBytes = null)
     {
         var queueProgress = new Progress<QueueUpdate>(update =>
         {
             _ = InvokeAsync(() =>
             {
-                switch (update.Status)
+                _message = update.Status switch
                 {
-                    case QueueStatus.Waiting:
-                        _message = update.JobsAhead > 0
-                            ? $"Drucker belegt. Warteschlange: {update.JobsAhead} vor dir."
-                            : "Du bist als Nächstes dran.";
-                        _isSuccess = true;
-                        break;
-                    case QueueStatus.Printing:
-                        _message = "Deine Labels werden jetzt gedruckt...";
-                        _isSuccess = true;
-                        break;
-                }
-
+                    QueueStatus.Waiting => update.JobsAhead > 0
+                        ? $"Warteschlange: {update.JobsAhead} vor dir"
+                        : "Du bist als Nächstes dran.",
+                    QueueStatus.Printing => "Deine Labels werden jetzt gedruckt...",
+                    _ => _message
+                };
+                _isSuccess = true;
                 StateHasChanged();
             });
         });
 
         var result = await PrintQueue.EnqueueAsync(async () =>
         {
-            if (pngBytes != null)
+            if (pngBytes is not null)
                 await PrintLabelAsync(pngBytes);
 
             await PrintLabelAsync(nameplateBytes);
@@ -228,16 +221,47 @@ public partial class Home
 
         if (result.Success)
         {
-            _message = $"IDENTITY VERIFIED: {userName}";
+            _message = $"IDENTITY VERIFIED: {_userName}";
             _isSuccess = true;
             _ = WledService.TriggerAccessGrantedAsync();
         }
         else
         {
-            _message = "SYSTEM FAILURE";
-            _isSuccess = false;
+            SetErrorMessage("SYSTEM FAILURE");
             Logger.LogError("Queued print failed: {Message}", result.ErrorMessage);
         }
+    }
+
+    private bool ValidateInput(out string? classId)
+    {
+        classId = ClassSelectionService.SelectedClass?.Id;
+
+        if (string.IsNullOrWhiteSpace(_userName))
+        {
+            SetErrorMessage("VORNAME FEHLT");
+            return false;
+        }
+
+        if (!_isMentorMode && ProfanityFilter.ContainsProfanity(_userName))
+        {
+            SetErrorMessage("NAME NICHT ERLAUBT");
+            _userName = string.Empty;
+            return false;
+        }
+
+        if (string.IsNullOrEmpty(classId))
+        {
+            SetErrorMessage("KLASSE FEHLT");
+            return false;
+        }
+
+        return true;
+    }
+
+    private void SetErrorMessage(string message)
+    {
+        _message = message;
+        _isSuccess = false;
     }
 
     private string GetDisplayKey(string key) => TransformKey(key);
@@ -247,7 +271,7 @@ public partial class Home
         if (ShouldThrottleInput())
             return;
 
-        userName += TransformKey(value);
+        _userName += TransformKey(value);
 
         if (_isShiftActive)
             _isShiftActive = false;
@@ -255,30 +279,21 @@ public partial class Home
 
     private void Backspace()
     {
-        if (ShouldThrottleInput())
+        if (ShouldThrottleInput() || string.IsNullOrEmpty(_userName))
             return;
 
-        if (string.IsNullOrEmpty(userName))
-            return;
-
-        userName = userName[..^1];
+        _userName = _userName[..^1];
     }
 
     private void ClearInput()
     {
-        userName = "";
+        _userName = string.Empty;
         _lastInputAt = DateTime.MinValue;
     }
 
-    private void ToggleShift()
-    {
-        _isShiftActive = !_isShiftActive;
-    }
+    private void ToggleShift() => _isShiftActive = !_isShiftActive;
 
-    private void ToggleCapsLock()
-    {
-        _isCapsLockActive = !_isCapsLockActive;
-    }
+    private void ToggleCapsLock() => _isCapsLockActive = !_isCapsLockActive;
 
     private void ExitMentorMode()
     {
@@ -292,14 +307,11 @@ public partial class Home
             return;
 
         _headerClickCount++;
-        if (_headerClickCount >= 7)
+        if (_headerClickCount >= MentorModeClickThreshold)
         {
-            _isMentorMode = !_isMentorMode;
+            _isMentorMode = true;
             _headerClickCount = 0;
-            if (_isMentorMode)
-            {
-                Logger.LogInformation("Mentor mode (nameplate only) activated");
-            }
+            Logger.LogInformation("Mentor mode activated");
         }
     }
 
@@ -321,11 +333,18 @@ public partial class Home
     {
         var now = DateTime.UtcNow;
 
-        if (now - _lastInputAt < _inputDebounceWindow)
+        if (now - _lastInputAt < InputDebounceWindow)
             return true;
 
         _lastInputAt = now;
         return false;
+    }
+
+    [JSInvokable]
+    public void UpdateCoarsePointer(bool isCoarse)
+    {
+        _isCoarsePointer = isCoarse;
+        StateHasChanged();
     }
 
     private async Task PrintLabelAsync(byte[] pngBytes)
@@ -339,7 +358,7 @@ public partial class Home
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Direct print failed");
+            Logger.LogError(ex, "Failed to print label");
             throw;
         }
         finally
@@ -352,7 +371,22 @@ public partial class Home
             catch (Exception ex)
             {
                 Logger.LogWarning(ex, "Failed to clean up temp print file {File}", fileName);
+                throw;
             }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            _dotNetReference?.Dispose();
+            if (_jsModule is not null)
+                await _jsModule.DisposeAsync();
+        }
+        catch (Exception e)
+        {
+            Logger.LogDebug(e, "Could not dispose Home.razor");
         }
     }
 }

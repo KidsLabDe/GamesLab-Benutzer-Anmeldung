@@ -136,6 +136,9 @@ public class BrotherRasterService(ILogger<BrotherRasterService> logger)
             catch (IOException ex)
             {
                 attempt++;
+                if (attempt > 5)
+                    throw new TimeoutException();
+                
                 if (attempt % 5 == 0)
                     logger.LogInformation("Printer device still busy/unavailable: {Message}", ex.Message);
 

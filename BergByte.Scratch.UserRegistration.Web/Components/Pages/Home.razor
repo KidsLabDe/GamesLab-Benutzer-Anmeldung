@@ -1,5 +1,4 @@
-﻿@page "/"
-@inject IJSRuntime JSRuntime
+@page "/"
 
 <PageTitle>Matrix Registration</PageTitle>
 
@@ -18,10 +17,10 @@
             <div class="login-box">
                 <h1 class="glitch" data-text="SELECT CLASS">SELECT CLASS</h1>
                 <div class="input-group">
-                    <select @bind="_selectedKlassenId" class="matrix-input matrix-select">
-                        @foreach (var klasse in _klassen)
+                    <select @bind="_selectedClassId" class="matrix-input matrix-select">
+                        @foreach (var scratchClass in _classes)
                         {
-                            <option value="@klasse.Id">@klasse.Name (@string.Join(", ", klasse.Lehrer))</option>
+                            <option value="@scratchClass.Id">@scratchClass.Name (@string.Join(", ", scratchClass.Lehrer))</option>
                         }
                     </select>
                 </div>
@@ -39,102 +38,143 @@
                 @if (_isMentorMode)
                 {
                     <div class="input-group">
-                        <select @bind="_selectedKlassenId" class="matrix-input matrix-select"
-                                @bind:after="OnCommitClass">
-                            @foreach (var klasse in _klassen)
+                        <select @bind="_selectedClassId" @bind:after="OnCommitClass" class="matrix-input matrix-select">
+                            @foreach (var scratchClass in _classes)
                             {
-                                <option value="@klasse.Id">@klasse.Name (@string.Join(", ", klasse.Lehrer))</option>
+                                <option value="@scratchClass.Id">@scratchClass.Name (@string.Join(", ", scratchClass.Lehrer))</option>
                             }
                         </select>
                     </div>
                 }
 
                 <div class="input-group">
-                    <InputText placeholder="Vorname" @bind-Value="userName" class="matrix-input"
-                               disabled="@_isSubmitting"/>
+                    <InputText placeholder="Vorname"
+                               @bind-Value="_userName"
+                               class="matrix-input"
+                               disabled="@(_isSubmitting || (!_isMentorMode && _isCoarsePointer))"
+                               readonly="@(!_isMentorMode && _isCoarsePointer)"/>
                 </div>
+
                 @if (!_isMentorMode)
                 {
                     <div class="on-screen-keyboard">
                         <div class="key-row">
-                            @foreach (var key in _keyboardRow1)
+                            @foreach (var key in KeyboardRow1)
                             {
-                                <button type="button" class="key-button" @onclick="() => AppendText(key)"
-                                        disabled="@_isSubmitting">@GetDisplayKey(key)</button>
+                                <button type="button"
+                                        class="key-button"
+                                        @onclick="() => AppendText(key)"
+                                        disabled="@_isSubmitting">
+                                    @GetDisplayKey(key)
+                                </button>
                             }
                         </div>
                         <div class="key-row">
                             <button type="button"
-                                    class="key-button wide-key toggle-key @(_isCapsLockActive ? "active" : string.Empty)"
-                                    @onclick="ToggleCapsLock" disabled="@_isSubmitting">Caps
+                                    class="key-button wide-key toggle-key @(_isCapsLockActive ? "active" : "")"
+                                    @onclick="ToggleCapsLock"
+                                    disabled="@_isSubmitting">
+                                Caps
                             </button>
-                            @foreach (var key in _keyboardRow2)
+                            @foreach (var key in KeyboardRow2)
                             {
-                                <button type="button" class="key-button" @onclick="() => AppendText(key)"
-                                        disabled="@_isSubmitting">@GetDisplayKey(key)</button>
+                                <button type="button"
+                                        class="key-button"
+                                        @onclick="() => AppendText(key)"
+                                        disabled="@_isSubmitting">
+                                    @GetDisplayKey(key)
+                                </button>
                             }
                         </div>
                         <div class="key-row">
                             <button type="button"
-                                    class="key-button wide-key toggle-key @(_isShiftActive ? "active" : string.Empty)"
-                                    @onclick="ToggleShift" disabled="@_isSubmitting">Shift
+                                    class="key-button wide-key toggle-key @(_isShiftActive ? "active" : "")"
+                                    @onclick="ToggleShift"
+                                    disabled="@_isSubmitting">
+                                Shift
                             </button>
-                            @foreach (var key in _keyboardRow3)
+                            @foreach (var key in KeyboardRow3)
                             {
-                                <button type="button" class="key-button" @onclick="() => AppendText(key)"
-                                        disabled="@_isSubmitting">@GetDisplayKey(key)</button>
+                                <button type="button"
+                                        class="key-button"
+                                        @onclick="() => AppendText(key)"
+                                        disabled="@_isSubmitting">
+                                    @GetDisplayKey(key)
+                                </button>
                             }
                         </div>
                         <div class="key-row utility-row">
-                            <button type="button" class="key-button wide-key" @onclick="ClearInput"
-                                    disabled="@_isSubmitting">Clear
+                            <button type="button"
+                                    class="key-button wide-key"
+                                    @onclick="ClearInput"
+                                    disabled="@_isSubmitting">
+                                Clear
                             </button>
-                            <button type="button" class="key-button space-key" @onclick="@(() => AppendText(" "))"
-                                    disabled="@_isSubmitting">Space
+                            <button type="button"
+                                    class="key-button space-key"
+                                    @onclick='() => AppendText(" ")'
+                                    disabled="@_isSubmitting">
+                                Space
                             </button>
-                            <button type="button" class="key-button wide-key" @onclick="Backspace"
-                                    disabled="@_isSubmitting">⌫
+                            <button type="button"
+                                    class="key-button wide-key"
+                                    @onclick="Backspace"
+                                    disabled="@_isSubmitting">
+                                ⌫
                             </button>
                         </div>
                     </div>
                 }
-                
+
                 @if (_isMentorMode)
                 {
-                    <button class="matrix-button" @onclick="OnSubmitNameplateAsync" disabled="@_isSubmitting">
+                    <button class="matrix-button"
+                            @onclick="OnSubmitNameplateAsync"
+                            disabled="@_isSubmitting">
                         Namenschild
                     </button>
 
-                    <button class="matrix-button" @onclick="OnSubmitAsync" disabled="@_isSubmitting">
+                    <button class="matrix-button"
+                            @onclick="OnSubmitAsync"
+                            disabled="@_isSubmitting">
                         Registrierung
                     </button>
 
                     <div class="mentor-upload-section">
-                        <InputFile OnChange="OnFileChange" accept=".png" class="matrix-input file-input"
-                                   id="pngUpload" style="display: none;"/>
+                        <InputFile OnChange="OnFileChangeAsync"
+                                   accept=".png"
+                                   class="file-input"
+                                   id="pngUpload"/>
                         <label for="pngUpload" class="matrix-button upload-label">
                             @(string.IsNullOrEmpty(_uploadedFileName) ? "PNG WÄHLEN" : _uploadedFileName)
                         </label>
 
                         <div class="count-input-group">
                             <label>Anzahl:</label>
-                            <input type="number" @bind="_printCount" min="1" max="100" class="matrix-input count-input"/>
+                            <input type="number"
+                                   @bind="_printCount"
+                                   min="1"
+                                   max="100"
+                                   class="matrix-input count-input"/>
                         </div>
 
-                        <button class="matrix-button" @onclick="OnPrintUploadedPngAsync"
-                                disabled="@(_isSubmitting || _uploadedPngBytes == null)">
+                        <button class="matrix-button"
+                                @onclick="OnPrintUploadedPngAsync"
+                                disabled="@(_isSubmitting || _uploadedPngBytes is null)">
                             DRUCKEN
                         </button>
                     </div>
 
-                    <button class="matrix-button mentor-exit-button" @onclick="ExitMentorMode"
-                            style="margin-top: 1rem; border-color: #0088ff; color: #0088ff;">
+                    <button class="matrix-button mentor-exit-button"
+                            @onclick="ExitMentorMode">
                         Mentor Modus Beenden
                     </button>
                 }
                 else
                 {
-                    <button class="matrix-button" @onclick="OnSubmitAsync" disabled="@_isSubmitting">
+                    <button class="matrix-button"
+                            @onclick="OnSubmitAsync"
+                            disabled="@_isSubmitting">
                         Anmelden
                     </button>
                 }
@@ -142,319 +182,3 @@
         }
     </div>
 </div>
-
-<style>
-    /* Core Layout */
-    html, body {
-        height: 100%;
-        margin: 0;
-        overflow: hidden;
-        background-color: black;
-    }
-
-    .matrix-container {
-        position: relative;
-        width: 100vw;
-        height: 100vh;
-        background: black;
-        color: #0F0;
-        font-family: 'Courier New', Courier, monospace;
-    }
-
-    canvas {
-        display: block;
-        position: absolute;
-        top: 0;
-        left: 0;
-        z-index: 1;
-    }
-
-    /* Overlay for content */
-    .content-overlay {
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        z-index: 2;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        background: radial-gradient(circle, rgba(0, 0, 0, 0.1) 0%, rgba(0, 0, 0, 0.8) 100%);
-    }
-
-    .login-box {
-        background: rgba(0, 20, 0, 0.85);
-        padding: 3rem;
-        border: 1px solid #0F0;
-        box-shadow: 0 0 20px #0F0, inset 0 0 20px rgba(0, 255, 0, 0.2);
-        text-align: center;
-        width: 350px;
-        backdrop-filter: blur(2px);
-    }
-
-    .login-box.error {
-        border-color: #F00;
-        box-shadow: 0 0 20px #F00, inset 0 0 20px rgba(255, 0, 0, 0.2);
-        color: #F00;
-    }
-
-    .login-box.error h1 {
-        text-shadow: 2px 2px 0px #330000;
-    }
-
-    /* Typography &amp; Glitch Effect */
-    h1 {
-        font-size: 2rem;
-        margin-bottom: 2rem;
-        text-transform: uppercase;
-        letter-spacing: 3px;
-        text-shadow: 2px 2px 0px #003300;
-    }
-
-    h1.mentor-mode {
-        color: #0088ff;
-        text-shadow: 2px 2px 0px #002244;
-        border-bottom: 1px solid #0088ff;
-    }
-
-    /* Input Styling */
-    .input-group {
-        margin-bottom: 1.5rem;
-    }
-
-    .matrix-input {
-        width: 100%;
-        padding: 10px;
-        background: transparent;
-        border: none;
-        border-bottom: 2px solid #0F0;
-        color: #0F0;
-        font-family: 'Courier New', monospace;
-        font-size: 1.1rem;
-        outline: none;
-        transition: box-shadow 0.3s;
-    }
-
-    .matrix-input::placeholder {
-        color: rgba(0, 255, 0, 0.5);
-    }
-
-    .matrix-input:focus {
-        box-shadow: 0 10px 10px -10px rgba(0, 255, 0, 0.5);
-    }
-
-    .matrix-select option {
-        background: black;
-        color: #0F0;
-    }
-
-    /* Button Styling */
-    .matrix-button {
-        width: 100%;
-        padding: 12px;
-        background: transparent;
-        border: 1px solid #0F0;
-        color: #0F0;
-        font-family: 'Courier New', monospace;
-        font-size: 1rem;
-        text-transform: uppercase;
-        cursor: pointer;
-        transition: all 0.3s ease;
-        font-weight: bold;
-    }
-
-    .matrix-button:hover {
-        background: #0F0;
-        color: black;
-        box-shadow: 0 0 15px #0F0;
-    }
-
-    .matrix-button.mentor-exit-button:hover {
-        background: #0088ff;
-        color: black;
-        box-shadow: 0 0 15px #0088ff;
-    }
-
-    .mentor-upload-section {
-        margin-top: 1rem;
-        padding: 1rem;
-        border: 1px dashed #0F0;
-        display: flex;
-        flex-direction: column;
-        gap: 0.75rem;
-    }
-
-    .upload-label {
-        display: block;
-        text-align: center;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
-
-    .count-input-group {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        color: #0F0;
-        font-family: 'Courier New', monospace;
-    }
-
-    .count-input {
-        width: 60px;
-        text-align: center;
-    }
-
-    /* On-Screen Keyboard */
-    .on-screen-keyboard {
-        display: none;
-        margin-top: 1.25rem;
-        gap: 0.5rem;
-    }
-
-    .key-row {
-        display: flex;
-        justify-content: center;
-        gap: 0.4rem;
-        flex-wrap: nowrap;
-    }
-
-    .key-row.utility-row {
-        flex-wrap: wrap;
-    }
-
-    .key-button {
-        padding: 0.75rem 0.5rem;
-        min-width: 2.5rem;
-        background: rgba(0, 20, 0, 0.6);
-        border: 1px solid #0F0;
-        color: #0F0;
-        font-family: 'Courier New', monospace;
-        font-size: 0.95rem;
-        font-weight: bold;
-        box-shadow: inset 0 0 10px rgba(0, 255, 0, 0.2), 0 0 10px rgba(0, 255, 0, 0.2);
-        cursor: pointer;
-        transition: all 0.15s ease;
-        user-select: none;
-    }
-
-    .key-button:hover {
-        background: rgba(0, 60, 0, 0.8);
-        box-shadow: inset 0 0 12px rgba(0, 255, 0, 0.35), 0 0 12px rgba(0, 255, 0, 0.35);
-    }
-
-    .key-button:active {
-        background: #0F0;
-        color: black;
-        box-shadow: 0 0 15px #0F0;
-    }
-
-    .key-button.toggle-key.active {
-        background: #0F0;
-        color: black;
-        box-shadow: 0 0 18px #0F0;
-    }
-
-    .key-button.wide-key {
-        min-width: 4rem;
-    }
-
-    .key-button.space-key {
-        flex: 1;
-        min-width: 7rem;
-    }
-
-    @@media (pointer: coarse) {
-        .login-box {
-            width: 90vw;
-            max-width: 520px;
-        }
-
-        .matrix-input {
-            padding: 14px 12px;
-            font-size: 1.25rem;
-        }
-
-        .on-screen-keyboard {
-            display: flex;
-            flex-direction: column;
-        }
-    }
-</style>
-
-<script>
-    window.matrixInterval = null;
-    window.matrixResizeListener = null;
-
-    window.startMatrixAnimation = () => {
-        const canvas = document.getElementById('matrixCanvas');
-        if (!canvas) return;
-
-        const ctx = canvas.getContext('2d');
-
-        // Clear previous interval to prevent speed up
-        if (window.matrixInterval) clearInterval(window.matrixInterval);
-
-        // Making the canvas full screen
-        canvas.height = window.innerHeight;
-        canvas.width = window.innerWidth;
-
-        // Clear canvas for restart effect
-        ctx.fillStyle = "black";
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-        // Chinese characters - taken from the unicode charset
-        const matrix = "ABCDEFGHIJKLMNOPQRSTUVWXYZ123456789\u0040#$%^&*()*&^%";
-        // Converting the string into an array of single characters
-        const chars = matrix.split("");
-
-        const fontSize = 14;
-        const columns = canvas.width / fontSize; // number of columns for the rain
-        // an array of drops - one per column
-        const drops = [];
-
-        // x below is the x coordinate
-        // 1 = y co-ordinate of the drop(same for every drop initially)
-        for (let x = 0; x < columns; x++)
-            drops[x] = 1;
-
-        // drawing the characters
-        function draw() {
-            // Black BG for the canvas
-            // translucent BG to show trail
-            ctx.fillStyle = "rgba(0, 0, 0, 0.04)";
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-            ctx.fillStyle = "#0F0"; // green text
-            ctx.font = fontSize + "px arial";
-
-            // loop over drops
-            for (let i = 0; i < drops.length; i++) {
-                // a random chinese character to print
-                const text = chars[Math.floor(Math.random() * chars.length)];
-                // x = i*font_size, y = value of drops[i]*font_size
-                ctx.fillText(text, i * fontSize, drops[i] * fontSize);
-
-                // sending the drop back to the top randomly after it has crossed the screen
-                // adding a randomness to the reset to make the drops scattered on the Y axis
-                if (drops[i] * fontSize > canvas.height && Math.random() > 0.975)
-                    drops[i] = 0;
-
-                // incrementing Y coordinate
-                drops[i]++;
-            }
-        }
-
-        window.matrixInterval = setInterval(draw, 35);
-
-        // Handle resize (ensure only one listener)
-        if (!window.matrixResizeListener) {
-            window.matrixResizeListener = () => {
-                canvas.height = window.innerHeight;
-                canvas.width = window.innerWidth;
-            };
-            window.addEventListener('resize', window.matrixResizeListener);
-        }
-    };
-</script>
