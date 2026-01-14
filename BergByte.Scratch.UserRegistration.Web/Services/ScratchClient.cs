@@ -48,7 +48,7 @@ public class ScratchClient : IScratchClient
         try
         {
             if (_httpClient.BaseAddress is null)
-                return [new ScratchClass("DEMO", "Demo", new List<string> { "Gregor" })];
+                return [new ScratchClass("DEMO", "Demo", new List<string> { "Gregor" }, "Demo Schule")];
             var response = await _httpClient.GetAsync("api/klassen/public", cancellationToken);
             response.EnsureSuccessStatusCode();
 

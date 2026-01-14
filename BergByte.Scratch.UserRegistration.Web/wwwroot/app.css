@@ -219,6 +219,27 @@ h1:focus {
     text-align: center;
 }
 
+.badge-container {
+    margin-bottom: 1rem;
+    text-align: left;
+}
+
+.matrix-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    background: #0088ff;
+    color: black;
+    font-weight: bold;
+    font-size: 0.8rem;
+    border-radius: 4px;
+    margin-bottom: 4px;
+}
+
+.owner-info {
+    font-size: 0.85rem;
+    color: #0088ff;
+}
+
 /* On-Screen Keyboard */
 .on-screen-keyboard {
     display: none;

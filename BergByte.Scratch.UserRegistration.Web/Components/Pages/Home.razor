@@ -18,9 +18,11 @@
                 <h1 class="glitch" data-text="SELECT CLASS">SELECT CLASS</h1>
                 <div class="input-group">
                     <select @bind="_selectedClassId" class="matrix-input matrix-select">
-                        @foreach (var scratchClass in _classes)
+                        @foreach (var scratchClass in _classes.OrderBy(x => x.Schule + " " + x.Name))
                         {
-                            <option value="@scratchClass.Id">@scratchClass.Name (@string.Join(", ", scratchClass.Lehrer))</option>
+                            <option
+                                value="@scratchClass.Id">@scratchClass.Schule | @scratchClass.Name | @string.Join(", ", scratchClass.Lehrer)
+                            </option>
                         }
                     </select>
                 </div>
@@ -32,6 +34,11 @@
         else
         {
             <div class="login-box">
+                @if (!_isMentorMode)
+                {
+                    <h3>@ClassSelectionService.SelectedClass.Name</h3>
+                    <h3>@ClassSelectionService.SelectedClass.Schule</h3>
+                }
                 <h1 class="glitch @(_isMentorMode ? "mentor-mode" : "")" data-text="SYSTEM ACCESS"
                     @onclick="OnHeaderClick">SYSTEM ACCESS</h1>
 
@@ -39,9 +46,11 @@
                 {
                     <div class="input-group">
                         <select @bind="_selectedClassId" @bind:after="OnCommitClass" class="matrix-input matrix-select">
-                            @foreach (var scratchClass in _classes)
+                            @foreach (var scratchClass in _classes.OrderBy(x => x.Schule + " " + x.Name))
                             {
-                                <option value="@scratchClass.Id">@scratchClass.Name (@string.Join(", ", scratchClass.Lehrer))</option>
+                                <option
+                                    value="@scratchClass.Id">@scratchClass.Schule | @scratchClass.Name | @string.Join(", ", scratchClass.Lehrer)
+                                </option>
                             }
                         </select>
                     </div>

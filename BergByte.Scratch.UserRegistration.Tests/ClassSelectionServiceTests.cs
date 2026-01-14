@@ -12,7 +12,7 @@ public class ClassSelectionServiceTests
     {
         // Arrange
         var service = new ClassSelectionService(new NullLogger<ClassSelectionService>());
-        var scratchClass = new ScratchClass("1", "Test Class", []);
+        var scratchClass = new ScratchClass("1", "Test Class", [], "Test Schule");
 
         // Act
         service.SelectClass(scratchClass);
@@ -27,7 +27,7 @@ public class ClassSelectionServiceTests
     {
         // Arrange
         var service = new ClassSelectionService(new NullLogger<ClassSelectionService>());
-        var scratchClass = new ScratchClass("1", "Test Class", []);
+        var scratchClass = new ScratchClass("1", "Test Class", [], "Test Schule");
         service.SelectClass(scratchClass);
 
         // Act
@@ -43,8 +43,8 @@ public class ClassSelectionServiceTests
     {
         // Arrange
         var service = new ClassSelectionService(new NullLogger<ClassSelectionService>());
-        var scratchClass1 = new ScratchClass("1", "Class 1", []);
-        var scratchClass2 = new ScratchClass("2", "Class 2", []);
+        var scratchClass1 = new ScratchClass("1", "Class 1", [], "Schule 1");
+        var scratchClass2 = new ScratchClass("2", "Class 2", [], "Schule 2");
         service.SelectClass(scratchClass1);
         service.ClearSelection();
 
