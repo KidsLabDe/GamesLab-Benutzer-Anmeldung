@@ -1,31 +1,42 @@
 ﻿<script type="module" src="@Assets["Components/Layout/ReconnectModal.razor.js"]"></script>
 
 <dialog id="components-reconnect-modal" data-nosnippet>
-    <div class="components-reconnect-container">
-        <div class="components-rejoining-animation" aria-hidden="true">
-            <div></div>
-            <div></div>
+    <div class="matrix-container">
+        <canvas id="reconnectMatrixCanvas"></canvas>
+        <div class="content-overlay">
+            <div class="login-box">
+                <h1 class="glitch" data-text="CONNECTION LOST">CONNECTION LOST</h1>
+
+                <p class="components-reconnect-first-attempt-visible">
+                    Rejoining the server...
+                </p>
+                <p class="components-reconnect-repeated-attempt-visible">
+                    Trying again in <span id="components-seconds-to-next-attempt"></span> seconds.
+                </p>
+                <p class="components-reconnect-failed-visible">
+                    Failed to rejoin.<br/>Please retry or reload the page.
+                </p>
+                <div class="button-group">
+                    <button id="components-reconnect-button" class="matrix-button components-reconnect-failed-visible">
+                        Retry
+                    </button>
+                    <button id="components-reload-button" class="matrix-button components-reload-visible">
+                        Reload
+                    </button>
+                </div>
+                <p class="components-pause-visible">
+                    The session has been paused by the server.
+                </p>
+                <button id="components-resume-button" class="matrix-button components-pause-visible">
+                    Resume
+                </button>
+                <p class="components-resume-failed-visible">
+                    Failed to resume the session.<br/>Please reload the page.
+                </p>
+                <button id="components-reload-button-failed" class="matrix-button components-reload-visible">
+                    Reload
+                </button>
+            </div>
         </div>
-        <p class="components-reconnect-first-attempt-visible">
-            Rejoining the server...
-        </p>
-        <p class="components-reconnect-repeated-attempt-visible">
-            Rejoin failed... trying again in <span id="components-seconds-to-next-attempt"></span> seconds.
-        </p>
-        <p class="components-reconnect-failed-visible">
-            Failed to rejoin.<br/>Please retry or reload the page.
-        </p>
-        <button id="components-reconnect-button" class="components-reconnect-failed-visible">
-            Retry
-        </button>
-        <p class="components-pause-visible">
-            The session has been paused by the server.
-        </p>
-        <button id="components-resume-button" class="components-pause-visible">
-            Resume
-        </button>
-        <p class="components-resume-failed-visible">
-            Failed to resume the session.<br/>Please reload the page.
-        </p>
     </div>
 </dialog>
